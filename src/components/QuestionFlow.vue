@@ -23,6 +23,7 @@ const selectedQuestionIds = ref(new Set<string>());
 const unitDraft = ref('');
 const createdUnits = ref<string[]>([]);
 const activeUnit = ref('');
+const focusedUnit = ref(''); // 新增：追蹤目前焦點中的單元，用於顯示視覺反饋
 const flowCanvas = ref<HTMLElement | null>(null);
 let originalDocumentOverflow = '';
 
@@ -130,7 +131,13 @@ const dropQuestionInUnit = (unit: string, event: DragEvent) => {
       : item);
     emit('batch-import', updated, unit);
   }
+  const prevUnit = activeUnit.value;
   activeUnit.value = unit;
+  // 新增：當單元焦點變更時發出事件，供 TeacherAdmin 監聽並顯示視覺反饋
+  if (unit !== prevUnit) {
+    emit('focusunit', unit);
+    focusedUnit.value = unit;
+  }
   clearQuestionDrag();
   dragOverUnit.value = null;
 };
@@ -218,7 +225,7 @@ const copySelectedToUnit = () => {
       </div>
       <div class="unit-folders">
         <button type="button" class="unit-folder inbox-folder"
-          :class="{ active: activeUnit === '', 'is-drop-target': dragOverUnit === '' }"
+          :class="{ active: activeUnit === '', 'is-drop-target': dragOverUnit === '', focused: focusedUnit === '' }"
           @click="activeUnit = ''"
           @dragover.prevent="dragOverUnit = ''"
           @dragleave="dragOverUnit = null"
@@ -228,7 +235,7 @@ const copySelectedToUnit = () => {
           <span class="folder-count">{{ questionCountForUnit('') }}</span>
         </button>
         <button v-for="unit in availableUnits" :key="unit" type="button" class="unit-folder"
-          :class="{ active: activeUnit === unit, 'is-drop-target': dragOverUnit === unit }"
+          :class="{ active: activeUnit === unit, 'is-drop-target': dragOverUnit === unit, focused: focusedUnit === unit }"
           @click="activeUnit = unit"
           @dragover.prevent="dragOverUnit = unit"
           @dragleave="dragOverUnit = null"

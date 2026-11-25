@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { detectPeerConsumers } from '#core/services/graph-engine.mjs';
+import { appendTraceSpan } from './trace-logger.mjs';
 
 const TEST_FILE_REGEX = /(?:__tests__\/.+\.(?:mjs|js|ts|tsx|jsx)$|\.(?:test|spec)\.(?:mjs|js|ts|tsx|jsx)$)/;
 
@@ -16,7 +17,7 @@ function readJson(filePath) {
 }
 
 function norm(p) {
-  return p.replace(/\\/g, '/').replace(/^\.\//, '');
+  return p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^#core\//, 'core/');
 }
 
 export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
@@ -107,6 +108,7 @@ function main() {
   }
 
   const ctx = resolveTargetedContext(ROOT, targetFiles);
+  appendTraceSpan(ROOT, { tool: "inject-context", target: targetFiles.join(","), exitCode: 0 });
 
   if (TESTS_ONLY) {
     console.log(ctx.impactedTests.join(' '));

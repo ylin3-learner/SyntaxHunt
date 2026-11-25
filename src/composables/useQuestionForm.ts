@@ -1,77 +1,77 @@
-import { ref, computed } from 'vue';
-import type { CanvasMode, Chunk, GrammarConcept, QuestionData, UIMode, CustomGrammarRule } from '../rules/types';
-import { getGrammarTopic, grammarChapters } from '../rules/grammarTopics';
-import { buildQuestion, type FormPayload } from '../domain/QuestionBuilder';
-import { autoChunkSmart } from '../rules/smartChunker'; // 引入剛剛建立的智慧切詞器
+import { ref, computed } from "vue";
+import type { CanvasMode, Chunk, GrammarConcept, QuestionData, UIMode, CustomGrammarRule } from "../rules/types";
+import { getGrammarTopic, grammarChapters } from "../rules/grammarTopics";
+import { buildQuestion, type FormPayload } from "../domain/QuestionBuilder";
+import { autoChunkSmart } from "../rules/smartChunker"; // 引入剛剛建立的智慧切詞器
 
 export function useQuestionForm(emit: any, props: any) {
   // 1. 完整定義 FormPayload，補齊 selectedChapter 與 uiMode
   const form = ref<FormPayload>({
-    questionType: 'standard',
-    questionMode: 'build',
-    unitName: '',
-    grammarSentence: '',
-    grammarAnswer: '',
+    questionType: "standard",
+    questionMode: "build",
+    unitName: "",
+    grammarSentence: "",
+    grammarAnswer: "",
     grammarChunks: [],
-    grammarConcept: 'SENTENCE_PATTERN',
+    grammarConcept: "SENTENCE_PATTERN",
 
     selectedChapter: 19,
-    uiMode: 'BUILD',
+    uiMode: "BUILD",
     customRules: [], // 確保 customRules 有被初始化
 
-    selectedCanvasMode: 'BUILD',
-    selectedGrammarTopicId: 'sentence-patterns',
+    selectedCanvasMode: "BUILD",
+    selectedGrammarTopicId: "sentence-patterns",
     editingGrammarTopicId: undefined,
-    targetNoun: '',
-    antecedentNumber: 'singular',
-    antecedentPerson: 'person',
-    imageUrl: '',
-    tagsInput: '',
+    targetNoun: "",
+    antecedentNumber: "singular",
+    antecedentPerson: "person",
+    imageUrl: "",
+    tagsInput: "",
     speechRate: 0.8,
     isTimedForm: false,
     timeLimitForm: 60,
-    explanationTitle: '',
-    explanationDesc: '',
+    explanationTitle: "",
+    explanationDesc: "",
     statusGap: 1,
-    npcLabel: '',
-    matrixXInput: '👤 主詞是人, 🤖 主詞是物 / It',
-    matrixYInput: '⏳ 花費時間, 💰 花費金錢',
+    npcLabel: "",
+    matrixXInput: "👤 主詞是人, 🤖 主詞是物 / It",
+    matrixYInput: "⏳ 花費時間, 💰 花費金錢",
     matrixCorrectX: 1,
     matrixCorrectY: 1,
-    matrixPrompt: '',
-    matrixAnswer: '',
-    matrixOptionsInput: 'spend, cost, take, pay',
-    relativeSentence: '',
-    prepositionSentence: '',
+    matrixPrompt: "",
+    matrixAnswer: "",
+    matrixOptionsInput: "spend, cost, take, pay",
+    relativeSentence: "",
+    prepositionSentence: "",
     keptTiles: [],
-    distractorsInput: '',
-    chineseSentence: '',
-    chineseHighlight: '',
-    modifierImageUrl: '',
-    puzzleLayout: 'modifier-left',
-    clozePrefix: '',
-    clozeSuffix: '',
-    correctLabel: '',
-    distractorLabel: '',
-    distractorImageUrl: '',
-    chunkZhInput: '',
-    chunkQuizInput: '',
-    enabledStages: ['input', 'macro', 'micro', 'pronunciation', 'noticing'],
+    distractorsInput: "",
+    chineseSentence: "",
+    chineseHighlight: "",
+    modifierImageUrl: "",
+    puzzleLayout: "modifier-left",
+    clozePrefix: "",
+    clozeSuffix: "",
+    correctLabel: "",
+    distractorLabel: "",
+    distractorImageUrl: "",
+    chunkZhInput: "",
+    chunkQuizInput: "",
+    enabledStages: ["input", "macro", "micro", "pronunciation", "noticing"],
     editingId: null
   });
 
-  // 2. errors 是獨立的
+  // 3. errors 是獨立的
   const errors = ref<string[]>([]);
 
-  // 3. 其餘 UI 狀態
+  // 4. 其餘 UI 狀態
   const showQuestionFlow = ref(false);
   const isQuestionsExpanded = ref(true);
   const isClassPanelExpanded = ref(true);
   const isClassModeToggle = ref(false);
   const targetCountInput = ref(30);
-  const currentRoomCode = ref('');
-  const activeUploadTarget = ref<'noun' | 'distractor' | 'modifier' | null>(null);
-  const uploadTarget = ref<'noun' | 'distractor' | 'modifier'>('noun');
+  const currentRoomCode = ref("");
+  const activeUploadTarget = ref<"noun" | "distractor" | "modifier" | null>(null);
+  const uploadTarget = ref<"noun" | "distractor" | "modifier">("noun");
 
   const isEditing = computed(() => form.value.editingId !== null);
   const topicsInSelectedChapter = computed(() => grammarChapters.find(c => c.number === form.value.selectedChapter)?.topics ?? []);
@@ -106,7 +106,7 @@ export function useQuestionForm(emit: any, props: any) {
     // 1. 更新字塊 (補上唯一 ID)
     form.value.grammarChunks = result.chunks.map((c, i) => ({
       ...c,
-      id: `${form.value.editingId || 'new'}-auto-${i}`
+      id: `${form.value.editingId || "new"}-auto-${i}`
     }));
 
     // 2. 自動套用推薦的 UI 模式 (若老師尚未手動調整)
@@ -117,7 +117,7 @@ export function useQuestionForm(emit: any, props: any) {
     // 3. 將系統建議的規則草稿存入表單狀態，準備讓 UI 顯示「一鍵採用」
     if (result.suggestedRules.length > 0) {
       // 這裡可以選擇直接覆蓋舊的 auto 規則，或保留手動規則
-      const manualRules = (form.value.customRules || []).filter(r => !r.id.startsWith('auto-'));
+      const manualRules = (form.value.customRules || []).filter(r => !r.id.startsWith("auto-"));
       form.value.customRules = [...manualRules, ...result.suggestedRules];
     }
   };
@@ -126,59 +126,68 @@ export function useQuestionForm(emit: any, props: any) {
     const { question, errors: buildErrors } = buildQuestion(form.value);
     if (buildErrors.length > 0) { errors.value = buildErrors; return; }
 
-    emit('save-question', question);
+    emit("save-question", question);
     resetForm();
+  };
+
+  // ==========================================
+  // 新增：設定目前活躍的單元 (同步更新 unitName 與 activeUnit)
+  // ==========================================
+  const setActiveUnit = (unit: string) => {
+    activeUnit.value = unit;
+    // 同步更新 form unitName，確保兩者一致
+    form.value.unitName = unit || "";
   };
 
   const resetForm = () => {
     form.value = {
-      questionType: 'standard',
-      questionMode: 'build',
-      unitName: '',
-      grammarSentence: '',
-      grammarAnswer: '',
+      questionType: "standard",
+      questionMode: "build",
+      unitName: "",
+      grammarSentence: "",
+      grammarAnswer: "",
       grammarChunks: [],
-      grammarConcept: 'SENTENCE_PATTERN',
+      grammarConcept: "SENTENCE_PATTERN",
       selectedChapter: 19,
-      uiMode: 'BUILD',
-      selectedCanvasMode: 'BUILD',
-      selectedGrammarTopicId: 'sentence-patterns',
+      uiMode: "BUILD",
+      selectedCanvasMode: "BUILD",
+      selectedGrammarTopicId: "sentence-patterns",
       editingGrammarTopicId: undefined,
-      targetNoun: '',
-      antecedentNumber: 'singular',
-      antecedentPerson: 'person',
-      imageUrl: '',
-      tagsInput: '',
+      targetNoun: "",
+      antecedentNumber: "singular",
+      antecedentPerson: "person",
+      imageUrl: "",
+      tagsInput: "",
       speechRate: 0.8,
       isTimedForm: false,
       timeLimitForm: 60,
-      explanationTitle: '',
-      explanationDesc: '',
+      explanationTitle: "",
+      explanationDesc: "",
       statusGap: 1,
-      npcLabel: '',
-      matrixXInput: '👤 主詞是人, 🤖 主詞是物 / It',
-      matrixYInput: '⏳ 花費時間, 💰 花費金錢',
+      npcLabel: "",
+      matrixXInput: "👤 主詞是人, 🤖 主詞是物 / It",
+      matrixYInput: "⏳ 花費時間, 💰 花費金錢",
       matrixCorrectX: 1,
       matrixCorrectY: 1,
-      matrixPrompt: '',
-      matrixAnswer: '',
-      matrixOptionsInput: 'spend, cost, take, pay',
-      relativeSentence: '',
-      prepositionSentence: '',
+      matrixPrompt: "",
+      matrixAnswer: "",
+      matrixOptionsInput: "spend, cost, take, pay",
+      relativeSentence: "",
+      prepositionSentence: "",
       keptTiles: [],
-      distractorsInput: '',
-      chineseSentence: '',
-      chineseHighlight: '',
-      modifierImageUrl: '',
-      puzzleLayout: 'modifier-left',
-      clozePrefix: '',
-      clozeSuffix: '',
-      correctLabel: '',
-      distractorLabel: '',
-      distractorImageUrl: '',
-      chunkZhInput: '',
-      chunkQuizInput: '',
-      enabledStages: ['input', 'macro', 'micro', 'pronunciation', 'noticing'],
+      distractorsInput: "",
+      chineseSentence: "",
+      chineseHighlight: "",
+      modifierImageUrl: "",
+      puzzleLayout: "modifier-left",
+      clozePrefix: "",
+      clozeSuffix: "",
+      correctLabel: "",
+      distractorLabel: "",
+      distractorImageUrl: "",
+      chunkZhInput: "",
+      chunkQuizInput: "",
+      enabledStages: ["input", "macro", "micro", "pronunciation", "noticing"],
       editingId: null,
       customRules: [],
     };
@@ -190,6 +199,6 @@ export function useQuestionForm(emit: any, props: any) {
     isClassModeToggle, targetCountInput, currentRoomCode, activeUploadTarget, uploadTarget,
     isEditing, topicsInSelectedChapter, selectedGrammarTopic,
     applyGrammarTopic, saveQuestion, resetForm,
-    autoChunkGrammarSentence // 記得將新方法匯出
+    autoChunkGrammarSentence
   };
 }

@@ -62,6 +62,34 @@ export function describeCapabilities() {
         },
       },
       {
+        name: 'validate_plan',
+        description: 'Validate implementation_plan.md against deterministic target-file, impact, test, and UI gates.',
+        inputSchema: {
+          type: 'object',
+          properties: { file: { type: 'string', description: 'Path to plan markdown file' } },
+        },
+      },
+      {
+        name: 'run_eval',
+        description: 'Run zero-dependency sandboxed eval tasks or trace anomaly diagnostics.',
+        inputSchema: {
+          type: 'object',
+          properties: { diagnose: { type: 'boolean', description: 'Analyze latest.jsonl trace anomalies' } },
+        },
+      },
+      {
+        name: 'record_gotcha',
+        description: 'Persist a bug root cause and preventive rule into PROGRESS.md Learned Gotchas.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', description: 'Short gotcha title' },
+            rule: { type: 'string', description: 'Root cause and preventive invariant' },
+          },
+          required: ['title', 'rule'],
+        },
+      },
+      {
         name: 'get_ground_truth_status',
         description: 'Generate deterministic ground-truth test, git, coverage, and circuit-breaker metrics (updates HANDOFF.md).',
         inputSchema: {
@@ -160,6 +188,21 @@ export function executeCapability(toolName, args = {}, rootDir = process.cwd()) 
       return verifyIntegrity({ rootDir });
     case 'sync_codebase':
       return syncCodebase({ rootDir });
+    case 'validate_plan': {
+      const script = path.join(rootDir, '.harness', 'scripts', 'validate-plan.mjs');
+      const out = execFileSync(process.execPath, [script, '--json', ...(args.file ? [`--file=${args.file}`] : [])], { cwd: rootDir, encoding: 'utf8' });
+      return JSON.parse(out);
+    }
+    case 'run_eval': {
+      const script = path.join(rootDir, '.harness', 'scripts', 'eval-harness.mjs');
+      const out = execFileSync(process.execPath, [script, '--json', ...(args.diagnose ? ['--diagnose'] : [])], { cwd: rootDir, encoding: 'utf8' });
+      return JSON.parse(out);
+    }
+    case 'record_gotcha': {
+      const script = path.join(rootDir, '.harness', 'scripts', 'learn-gotcha.mjs');
+      const out = execFileSync(process.execPath, [script, '--json', `--title=${args.title || ''}`, `--rule=${args.rule || ''}`], { cwd: rootDir, encoding: 'utf8' });
+      return JSON.parse(out);
+    }
     case 'get_ground_truth_status':
       return getGroundTruthStatus({ rootDir });
     default:

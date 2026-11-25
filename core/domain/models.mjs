@@ -147,3 +147,79 @@ export function createVerifyGate({
     },
   };
 }
+
+export function createPlanAuditReport({
+  valid = false,
+  missingSections = [],
+  warnings = [],
+  summary = '',
+} = {}) {
+  return {
+    id: crypto.randomUUID(),
+    valid: Boolean(valid),
+    missingSections,
+    warnings,
+    summary,
+  };
+}
+
+export function createEvalTask({
+  id,
+  name,
+  fixtureSetup = {},
+  expectedFiles = [],
+  forbiddenPatterns = [],
+  requiredGates = ['verify'],
+  maxSteps = 15,
+} = {}) {
+  return {
+    id: id || crypto.randomUUID(),
+    name: name || 'UnnamedEvalTask',
+    fixtureSetup,
+    expectedFiles,
+    forbiddenPatterns,
+    requiredGates,
+    maxSteps,
+  };
+}
+
+export function createTraceSpan({
+  step = 1,
+  tool = 'unknown',
+  target = '',
+  exitCode = 0,
+  durationMs = 0,
+  error = null,
+  timestamp,
+} = {}) {
+  return {
+    step,
+    tool,
+    target,
+    exitCode,
+    durationMs,
+    error,
+    timestamp: timestamp || new Date().toISOString(),
+  };
+}
+
+export function createEvalReport({
+  taskId = '',
+  passed = false,
+  passRate = 0,
+  stepCount = 0,
+  assertions = [],
+  anomalies = [],
+  generatedAt,
+} = {}) {
+  return {
+    id: crypto.randomUUID(),
+    taskId,
+    passed: Boolean(passed),
+    passRate,
+    stepCount,
+    assertions,
+    anomalies,
+    generatedAt: generatedAt || new Date().toISOString(),
+  };
+}

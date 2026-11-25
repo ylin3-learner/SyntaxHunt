@@ -136,7 +136,7 @@ function main() {
   pkg.version = nextVersion;
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
 
-  const progPath = path.join(ROOT, 'PROGRESS.md');
+  const progPath = path.join(ROOT, '.harness', 'state', 'PROGRESS.md');
   if (fs.existsSync(progPath)) {
     let prog = fs.readFileSync(progPath, 'utf8');
     prog = prog.replace(

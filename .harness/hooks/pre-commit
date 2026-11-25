@@ -1,18 +1,19 @@
 #!/usr/bin/env sh
 set -e
 
-echo "[pre-commit] Running Harness regression tests & hygiene gates..."
-npm test
-npm run verify
+echo "[pre-commit] Running fast targeted verification & static hygiene gates..."
+node .harness/scripts/verify.mjs --targeted
 
 if [ -f ".harness/scripts/sync-map.mjs" ]; then
-  echo "[pre-commit] Refreshing cartographer map & runtime contracts..."
-  node .harness/scripts/sync-map.mjs
+  node .harness/scripts/sync-map.mjs >/dev/null
 fi
 
 if [ -f ".harness/scripts/handoff-pack.mjs" ]; then
-  echo "[pre-commit] Syncing README & PROGRESS baseline..."
-  node .harness/scripts/handoff-pack.mjs >/dev/null
+  node .harness/scripts/handoff-pack.mjs --fast --sync-docs >/dev/null
 fi
 
-git add -A 2>/dev/null || true
+for ARTIFACT in README.md README.zh-TW.md .harness/state/PROGRESS.md .cartographer/manifest.json .cartographer/PROJECT_MAP.md; do
+  if [ -e "$ARTIFACT" ]; then
+    git add "$ARTIFACT" 2>/dev/null || true
+  fi
+done

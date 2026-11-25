@@ -100,7 +100,7 @@ import * as facade from '#core/application/harness-facade.mjs';
 test('core/application/harness-facade exposes capability discovery and use cases', () => {
   const caps = facade.describeCapabilities();
   assert.equal(caps.protocol, 'harness-facade/v1');
-  assert.equal(caps.tools.length, 4);
+  assert.equal(caps.tools.length, 7);
 
   const impact = facade.inspectImpact({ files: ['core/services/graph-engine.mjs'] });
   assert.equal(impact.ok, true);
@@ -134,4 +134,113 @@ test('core/services/graph-engine detects shared-state peer consumers and filters
 
   // Verify isolated module returns empty peers
   assert.deepEqual(graph.detectPeerConsumers(forward, ['SoloAdmin.vue']), []);
+});
+
+import { validateImplementationPlan } from '#core/services/plan-validator.mjs';
+import { evaluateFinalState, diagnoseTraceAnomalies } from '#core/services/eval-engine.mjs';
+import { createEvalTask, createTraceSpan } from '#core/domain/models.mjs';
+
+test('plan-validator: accepts complete plan and blocks missing tests or vague UI', () => {
+  const goodPlan = `
+    ## Key Changes
+    - Modify src/components/QuestionFlow.vue and src/composables/useQuestionForm.ts
+    - Checked blast radius via inject-context.mjs
+    - Add unit test cases for activeUnit state
+    - Verify data-active="true" DOM attribute on active unit
+  `;
+  assert.equal(validateImplementationPlan(goodPlan).valid, true);
+
+  const badUiPlan = `
+    ## Key Changes
+    - Modify src/components/QuestionFlow.vue
+    - Checked inspect_impact
+    - Add unit test for new state
+    - Improve UI/UX visual feedback
+  `;
+  const res = validateImplementationPlan(badUiPlan);
+  assert.equal(res.valid, false);
+  assert.ok(res.missingSections.some(s => s.includes('Deterministic UI Criteria')));
+});
+
+test('eval-engine: evaluates final state and detects trace anomalies', () => {
+  const task = createEvalTask({
+    id: 't1',
+    expectedFiles: ['templates/a.mjs'],
+    forbiddenPatterns: [{ pattern: 'VITE_E2E', scopePrefix: 'src/' }],
+    requiredGates: ['verify'],
+    maxSteps: 4,
+  });
+  const okReport = evaluateFinalState(task, {
+    files: ['templates/a.mjs'],
+    fileContents: { 'src/app.ts': 'const x = 1;' },
+    passedGates: ['verify'],
+  });
+  assert.equal(okReport.passed, true);
+  assert.equal(okReport.passRate, 100);
+
+  const failReport = evaluateFinalState(task, {
+    files: [],
+    fileContents: { 'src/app.ts': 'if (import.meta.env.VITE_E2E) {}' },
+    passedGates: [],
+  });
+  assert.equal(failReport.passed, false);
+
+  const spans = [
+    createTraceSpan({ step: 1, tool: 'grep', target: 'a', exitCode: 0 }),
+    createTraceSpan({ step: 2, tool: 'grep', target: 'b', exitCode: 0 }),
+    createTraceSpan({ step: 3, tool: 'read', target: 'c', exitCode: 0 }),
+    createTraceSpan({ step: 4, tool: 'find', target: 'd', exitCode: 0 }),
+    createTraceSpan({ step: 5, tool: 'edit', target: 'x.mjs', exitCode: 1 }),
+    createTraceSpan({ step: 6, tool: 'edit', target: 'x.mjs', exitCode: 1 }),
+    createTraceSpan({ step: 7, tool: 'edit', target: 'x.mjs', exitCode: 1 }),
+    createTraceSpan({ step: 8, tool: 'handoff', target: 'HANDOFF.md', exitCode: 0 }),
+  ];
+  const anomalies = diagnoseTraceAnomalies(spans, { maxSteps: 5 });
+  const codes = anomalies.map(a => a.code);
+  assert.ok(codes.includes('BLIND_SEARCH'));
+  assert.ok(codes.includes('TOOL_THRASHING'));
+  assert.ok(codes.includes('GATE_BYPASS'));
+  assert.ok(codes.includes('STEP_BLOAT'));
+});
+
+import { appendLearnedGotcha } from '#core/services/memory-manager.mjs';
+
+test('memory-manager: appends deduplicated gotchas into Section 3 of PROGRESS.md', () => {
+  const sample = '# PROGRESS\n\n## 3. Architectural Invariants & Learned Gotchas\n- **Existing**: rule\n\n## 4. Upcoming Backlog\n- item\n';
+  const res1 = appendLearnedGotcha(sample, { title: 'CRLF Drift', rule: 'Always enforce LF via .gitattributes', date: '2026-11-25' });
+  assert.equal(res1.updated, true);
+  assert.ok(res1.content.includes('- **CRLF Drift** *(2026-11-25)*: Always enforce LF via .gitattributes\n\n## 4. Upcoming Backlog'));
+
+  const res2 = appendLearnedGotcha(res1.content, { title: 'CRLF Drift', rule: 'Duplicate test' });
+  assert.equal(res2.updated, false);
+});
+
+test('memory-manager: creates Section 3 when missing and appends at EOF when no Section 4 exists', () => {
+  const emptyDoc = '# PROGRESS\n\n## 1. Current Baseline\n- ok\n';
+  const created = appendLearnedGotcha(emptyDoc, { title: 'Missing Section', rule: 'Auto create section 3', date: '2026-11-25' });
+  assert.equal(created.updated, true);
+  assert.ok(created.content.includes('## 3. Architectural Invariants & Learned Gotchas\n- **Missing Section** *(2026-11-25)*: Auto create section 3'));
+
+  const eofDoc = '# PROGRESS\n\n## 3. Architectural Invariants & Learned Gotchas\n- **First**: rule\n';
+  const atEof = appendLearnedGotcha(eofDoc, { title: 'EOF Entry', rule: 'Appends cleanly at EOF', date: '2026-11-25' });
+  assert.equal(atEof.updated, true);
+  assert.ok(atEof.content.endsWith('- **EOF Entry** *(2026-11-25)*: Appends cleanly at EOF\n'));
+
+  const invalid = appendLearnedGotcha(eofDoc, { title: '', rule: '' });
+  assert.equal(invalid.updated, false);
+});
+
+test('memory-manager: creates Section 3 when missing and appends at EOF when no Section 4 exists', () => {
+  const emptyDoc = '# PROGRESS\n\n## 1. Current Baseline\n- ok\n';
+  const created = appendLearnedGotcha(emptyDoc, { title: 'Missing Section', rule: 'Auto create section 3', date: '2026-11-25' });
+  assert.equal(created.updated, true);
+  assert.ok(created.content.includes('## 3. Architectural Invariants & Learned Gotchas\n- **Missing Section** *(2026-11-25)*: Auto create section 3'));
+
+  const eofDoc = '# PROGRESS\n\n## 3. Architectural Invariants & Learned Gotchas\n- **First**: rule\n';
+  const atEof = appendLearnedGotcha(eofDoc, { title: 'EOF Entry', rule: 'Appends cleanly at EOF', date: '2026-11-25' });
+  assert.equal(atEof.updated, true);
+  assert.ok(atEof.content.endsWith('- **EOF Entry** *(2026-11-25)*: Appends cleanly at EOF\n'));
+
+  const invalid = appendLearnedGotcha(eofDoc, { title: '', rule: '' });
+  assert.equal(invalid.updated, false);
 });

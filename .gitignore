@@ -15,3 +15,4 @@ lister.py
 /playwright/.auth/
 .verify-state.json
 HANDOFF.md
+.cartographer/

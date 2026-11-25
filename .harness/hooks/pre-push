@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+set -e
+
+DIRTY=$(git status --porcelain 2>/dev/null || true)
+if [ -n "$DIRTY" ]; then
+  echo "❌ [Harness Pre-Push Gate] Refusing to push with uncommitted changes:"
+  echo "$DIRTY"
+  exit 1
+fi
+
+echo "[pre-push] Running fast static hygiene & core coverage gate..."
+npm run verify

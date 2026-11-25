@@ -87,7 +87,7 @@ export function generateMapMd(ROOT = process.cwd()) {
   const cartDir = path.join(ROOT, '.cartographer');
   const manifest = readJsonSafe(path.join(cartDir, 'manifest.json'), { files: {} });
   const risks = readJsonSafe(path.join(cartDir, 'risks.json'), { summary: {} });
-  const mapPath = path.join(ROOT, 'PROJECT_MAP.md');
+  const mapPath = path.join(ROOT, '.cartographer', 'PROJECT_MAP.md');
   const existingMd = fs.existsSync(mapPath) ? fs.readFileSync(mapPath, 'utf8') : '';
 
   const filesObj = manifest.files || {};

@@ -336,7 +336,13 @@ const handleQuestionReorder = (qs: QuestionData[]) => { localQuestions.value = q
 const handleBatchImport = (qs: QuestionData[], unit: string) => {
   localQuestions.value = qs; unitFilter.value = unit ? `unit:${unit}` : 'unclassified'; emit('batch-import', qs);
 };
-const startQuestionInUnit = (unit: string) => { showQuestionFlow.value = false; resetForm(); form.value.unitName = unit; };
+const startQuestionInUnit = (unit: string) => {
+  showQuestionFlow.value = false;
+  resetForm();
+  form.value.unitName = unit;
+  // 新增：debug logging 以追蹤單元決策流程
+  console.log(`[DEBUG] 選擇單元：${unit === 'all' ? '全部' : unit}，重置表單並準備新增題目`);
+};
 const openQuestionEdit = (id: string) => { const q = localQuestions.value.find(i => i.id === id); if (q) editQuestion(q); };
 </script>
 

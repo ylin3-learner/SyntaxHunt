@@ -17,7 +17,7 @@
 
 
 ## Automated Context & Verification Protocol (Mandatory in ALL Tasks)
-1. **Plan & Blast Radius First**: Before editing any source file, you MUST run `node .harness/scripts/inject-context.mjs <target_files>` (or read `PROJECT_MAP.md`) to lock the blast radius. Never blind-scan the repository.
+1. **Plan & Blast Radius First**: Before editing any source file, you MUST run `node .harness/scripts/inject-context.mjs <target_files>` (or read `.cartographer/PROJECT_MAP.md`) to lock the blast radius. Never blind-scan the repository.
 2. **Anti-Diff-Loop Rule**: If `replace_in_file` fails ONCE on a file, do NOT retry `replace_in_file`. Immediately use `write_to_file` (or extract a standalone module) instead.
 3. **Fast Targeted Feedback**: Immediately after modifying files, run `node .harness/scripts/verify.mjs --targeted <modified_files>` before proceeding.
 4. **Commit Gate**: Before committing, run full `npm run verify`.
@@ -43,7 +43,7 @@
 - **Ground-Truth Reporting Only**: Whenever reporting task completion, test counts, or `/handoff` status, NEVER write summary metrics from memory. Always run `node .harness/scripts/handoff-pack.mjs` and include its exact, unmodified output.
 
 ## Mandatory Post-Edit Pipeline (Single-Command Closure)
-- **Always Run `npm run harness:sync` After Edits**: Whenever you modify `core/`, `templates/`, or `package.json`, you MUST run `npm run harness:sync`. It automatically syncs templates, regenerates `PROJECT_MAP.md`, runs all 8 regression tests + 4 hygiene gates, updates `README` status badges, and writes the ground-truth `HANDOFF.md`.
+- **Always Run `npm run harness:sync` After Edits**: Whenever you modify `core/`, `templates/`, or `package.json`, you MUST run `npm run harness:sync`. It automatically syncs templates, regenerates `.cartographer/PROJECT_MAP.md`, runs all 8 regression tests + 4 hygiene gates, updates `README` status badges, and writes the ground-truth `.cartographer/HANDOFF.md`.
 - **Pre-Commit Enforcement**: Git `pre-commit` will automatically block any commit if `npm test` or `npm run verify` fails.
 
 ## Deep Codified Lessons (ESM Strictness & Fail-Loud Discipline)
@@ -63,3 +63,35 @@
 ## Tool Invocation Hygiene (Multi-Client Compatibility)
 - **Use Exact Native Tool Names Only**: Never hardcode or assume a specific IDE's tool name (e.g., `execute_command` vs `run_commands`). Always inspect the active tool schema provided in your system prompt and verify exact spelling before emitting a tool call.
 - **Minimize Shell Calls via Facade/MCP**: Prefer calling `node .harness/scripts/harness.mjs <capability> --json` (or native MCP tools if registered) in a single step rather than chaining multiple shell commands.
+
+## Core Parity & LF Line-Ending Invariant
+- **Bidirectional Core Sync**: `core/` (including `core/__tests__/`) and `templates/core/` must remain byte-for-byte identical. Always run `npm run harness:sync` after modifying `core/` so `init.mjs --self` mirrors `core/` into `templates/core/`.
+- **Strict LF (`\n`) Normalization**: Never commit CRLF (`\r\n`) line endings in `.mjs`, `.sh`, or `.md` files; `.gitattributes` enforces `eol=lf`.
+
+## Structured Commit Message Gate (Enforced by `.harness/hooks/commit-msg`)
+- Every `git commit` **MUST** strictly follow `.gitmessage` with all 5 required parts:
+  1. Subject: `<type>(<scope>): <concise summary>` (scope is mandatory)
+  2. `### Motivation (Why)`
+  3. `### Architecture & Implementation Changes (How)`
+  4. `### Key Features & Modules (What)`
+  5. `### Verification`
+- Always pass multi-line commit messages via `git commit -F - << 'EOF'` so the hook validates cleanly without shell escaping issues.
+
+## Plan Gate & Eval Regression Invariants
+- **Plan Before Multi-File Edits**: For cross-file changes or new features, follow `/plan` (`.cartographer/implementation_plan.md`) and pass `npm run validate-plan` before modifying source code.
+- **Harness Self-Eval**: After updating `.clinerules/` or `.harness/`, run `npm run eval` to confirm 100% benchmark pass rate.
+
+## Auto-Settle Learned Gotchas (Bug-Fix Memory Loop)
+- **Mandatory Post-Fix Step**: Whenever you resolve a non-trivial bug, test failure, or environment pitfall, you **MUST** immediately run `npm run learn -- --title="<Concise Title>" --rule="<Root Cause & Preventive Rule>"` (or MCP `record_gotcha`) before committing so the lesson is persisted in `.harness/state/PROGRESS.md`.
+
+## Destructive Git & Bypass Prohibition (Strict Safety Rule)
+- **NEVER** run `git reset --hard`, `git checkout -- .`, or `git clean -fd` without explicit user approval (prevents wiping uncommitted user work).
+- **NEVER** pass `--no-verify` on `git commit` to bypass `.harness/hooks/commit-msg` or `pre-commit` gates. Always format commits using `.gitmessage`.
+
+## Timeout-Safe Commit Command (Mandatory)
+- **NEVER** use `git commit -F - << 'EOF'` in background shells (causes Windows `stdin` EOF 30000ms timeouts).
+- **Mandatory Commit CLI**: Always use `npm run commit -- --type=<type> --scope=<scope> --summary="<summary>" --why="<why>" --how="<how>" --what="<what>" --verify="<verify>"`, which assembles `.gitmessage` in memory via `os.tmpdir()` and avoids `stdin` hangs.
+
+## Timeout-Safe Commit Command (Mandatory)
+- **NEVER** use `git commit -F - << 'EOF'` in background shells (causes Windows `stdin` EOF 30000ms timeouts).
+- **Mandatory Commit CLI**: Always use `npm run commit -- --type=<type> --scope=<scope> --summary="<summary>" --why="<why>" --how="<how>" --what="<what>" --verify="<verify>"`, which assembles `.gitmessage` in memory via `os.tmpdir()` and avoids `stdin` hangs.

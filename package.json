@@ -15,7 +15,12 @@
     "test:harness": "node .harness/scripts/test-harness.mjs",
     "release": "node .harness/scripts/release.mjs",
     "sync-push": "node .harness/scripts/git-sync.mjs",
-    "preflight": "node .harness/scripts/preflight.mjs"
+    "preflight": "node .harness/scripts/preflight.mjs",
+    "validate-plan": "node .harness/scripts/validate-plan.mjs",
+    "eval": "node .harness/scripts/eval-harness.mjs",
+    "eval:diagnose": "node .harness/scripts/eval-harness.mjs --diagnose",
+    "learn": "node .harness/scripts/learn-gotcha.mjs",
+    "commit": "node .harness/scripts/safe-commit.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",

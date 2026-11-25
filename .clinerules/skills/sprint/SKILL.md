@@ -1,15 +1,15 @@
 ---
 name: sprint
-description: Execute a strict, single-batch TDD development sprint with automated state handoff via PROGRESS.md, human-in-the-loop plan approval, verification gates, documentation sync, and structured git commits. Use whenever the user invokes `/sprint` or asks to implement a feature, fix a bug, refactor code, or add tests incrementally.
+description: Execute a strict, single-batch TDD development sprint with automated state handoff via .harness/state/PROGRESS.md, human-in-the-loop plan approval, verification gates, documentation sync, and structured git commits. Use whenever the user invokes `/sprint` or asks to implement a feature, fix a bug, refactor code, or add tests incrementally.
 ---
 
 # sprint
 
-Execute a deterministic, end-to-end development iteration using `PROGRESS.md` as the stateless handoff memory across sessions.
+Execute a deterministic, end-to-end development iteration using `.harness/state/PROGRESS.md` as the stateless handoff memory across sessions.
 
 ## Usage
 
-- **Resume next planned batch**: Invoke `/sprint` without arguments to automatically read `PROGRESS.md` and execute the next single-batch target.
+- **Resume next planned batch**: Invoke `/sprint` without arguments to automatically read `.harness/state/PROGRESS.md` and execute the next single-batch target.
 - **Execute a custom task**: Invoke `/sprint <task description>` to run a specific feature, bugfix, or test batch while preserving the existing backlog.
 
 ## Steps
@@ -17,21 +17,21 @@ Execute a deterministic, end-to-end development iteration using `PROGRESS.md` as
 ```yaml
 pipeline:
   1_bootstrap_and_audit:
-    - inspect: [PROGRESS.md, README.md, README.zh-TW.md, "git log -n 5", project_structure]
+    - inspect: [.harness/state/PROGRESS.md, README.md, README.zh-TW.md, "git log -n 5", project_structure]
     - cold_start_init: |
-        If `PROGRESS.md` does NOT exist in project root:
+        If `.harness/state/PROGRESS.md` does NOT exist in project root:
         1. Infer project stack, test runner, and verification scripts from manifest files (e.g., `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`).
-        2. Generate an initial `PROGRESS.md` following the 4-section schema (Current Baseline, Active Target, Architectural Invariants & Learned Gotchas, Upcoming Backlog) based on `git log` and codebase state.
+        2. Generate an initial `.harness/state/PROGRESS.md` following the 4-section schema (Current Baseline, Active Target, Architectural Invariants & Learned Gotchas, Upcoming Backlog) based on `git log` and codebase state.
     - blast_radius: run `node .harness/scripts/inject-context.mjs <target_files>` to lock upstream dependents and impacted tests before editing.
     - resolve_scope: |
         - If user provided explicit instructions with `/sprint <task>`: set as Active Target (preserve existing Backlog).
-        - If bare `/sprint`: automatically adopt `PROGRESS.md -> 2. Active Target` (or pop item #1 from `4. Upcoming Backlog`).
+        - If bare `/sprint`: automatically adopt `.harness/state/PROGRESS.md -> 2. Active Target` (or pop item #1 from `4. Upcoming Backlog`).
     - sync_docs: update project documentation (`README*`) via `editor` ONLY if drifted from current codebase reality.
 
   2_plan_gate:
     - output: |
         ### Context & Baseline
-        - Last state + inherited invariants/gotchas from `PROGRESS.md`
+        - Last state + inherited invariants/gotchas from `.harness/state/PROGRESS.md`
         ### Scoped Single-Batch Plan
         - **Type**: `<feat | fix | refactor | test | chore>`
         - **Target Files**: `<exact list of files to create/modify>`
@@ -59,7 +59,7 @@ pipeline:
 
   4_docs_and_handoff:
     - sync_docs: update `README.md` / `README.zh-TW.md` (if present) to reflect newly delivered capabilities and test metrics.
-    - update_progress: overwrite `PROGRESS.md` to advance the state machine:
+    - update_progress: overwrite `.harness/state/PROGRESS.md` to advance the state machine:
         1. **Current Baseline**: record the work just verified.
         2. **Active Target**: promote the next logical single-batch task from `Upcoming Backlog` (or define the next natural step).
         3. **Architectural Invariants & Learned Gotchas**: distill any newly discovered edge cases, mock limits, or pitfalls (keep concise, < 10 bullets).
@@ -67,7 +67,7 @@ pipeline:
 
   5_commit:
     - check: run `git status` to ensure no untracked scratch files, build artifacts, or temporary logs exist.
-    - stage: `git add <relevant_files> PROGRESS.md HANDOFF.md PROJECT_MAP.md .cartographer/` (must run AFTER `handoff-pack.mjs` so no `.cartographer/risks.json` dirty files remain)
+    - stage: `git add <relevant_files> .harness/state/PROGRESS.md .cartographer/HANDOFF.md .cartographer/PROJECT_MAP.md .cartographer/` (must run AFTER `handoff-pack.mjs` so no `.cartographer/risks.json` dirty files remain)
     - format: |
         <type>(<scope>): <concise summary>
 

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 
 
 import { resolveTargetedContext } from "./inject-context.mjs";
+import { appendTraceSpan } from "./trace-logger.mjs";
 
 function detectChangedFiles(rootDir) {
   const filesArg = process.argv.find(a => a.startsWith("--files="));
@@ -18,7 +19,7 @@ function detectChangedFiles(rootDir) {
       .split(/\r?\n/)
       .filter(Boolean)
       .map(line => line.slice(3).trim().replace(/^"|"$/g, ""))
-      .filter(f => !f.startsWith(".cartographer/") && f !== "PROJECT_MAP.md" && f !== "HANDOFF.md");
+      .filter(f => !f.startsWith(".cartographer/") && f !== ".cartographer/PROJECT_MAP.md" && f !== ".cartographer/HANDOFF.md");
     if (changed.length > 0) return changed;
     const diffOut = execFileSync("git", ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"], { cwd: rootDir, encoding: "utf8" });
     return diffOut.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -144,8 +145,38 @@ function runHarnessHygieneGates(rootDir) {
     for (const rel of coreFiles) {
       const a = path.join(coreDir, rel);
       const b = path.join(tplCoreDir, rel);
-      if (!fs.existsSync(b) || fs.readFileSync(a, 'utf8') !== fs.readFileSync(b, 'utf8')) {
+      const norm = p => fs.readFileSync(p, 'utf8').replace(/\r?\n/g, '\n');
+      if (!fs.existsSync(b) || norm(a) !== norm(b)) {
         errors.push(`[Core Drift] core/${rel} is out of sync with templates/core/${rel}. Sync both directories.`);
+      }
+    }
+  }
+
+
+  // Gate 9: Namespace Isolation Guard
+  for (const forbiddenRootDoc of ['HANDOFF.md', 'PROGRESS.md', 'PROJECT_MAP.md', 'implementation_plan.md']) {
+    if (fs.existsSync(path.join(rootDir, forbiddenRootDoc))) {
+      errors.push(`[Namespace Pollution] Root ${forbiddenRootDoc} detected. Move it to .harness/state/ or .cartographer/.`);
+    }
+  }
+
+  // Gate 10: Commit-Msg Hook Amend Resilience
+  for (const cmHook of ['.harness/hooks/commit-msg', 'templates/.harness/hooks/commit-msg']) {
+    const cmPath = path.join(rootDir, cmHook);
+    if (fs.existsSync(cmPath) && !fs.readFileSync(cmPath, 'utf8').includes('HARNESS_POST_COMMIT_LOCK')) {
+      errors.push(`[Commit-Msg Hygiene] ${cmHook}: Missing HARNESS_POST_COMMIT_LOCK bypass.`);
+    }
+  }
+
+  // Gate 11: README Auto-Sync Anchor Guard
+  for (const docName of ['README.md', 'README.zh-TW.md']) {
+    const docPath = path.join(rootDir, docName);
+    if (fs.existsSync(docPath)) {
+      const docContent = fs.readFileSync(docPath, 'utf8');
+      for (const marker of ['HARNESS:AUTO-STATUS:START', 'HARNESS:AUTO-STATUS:END', 'HARNESS:AUTO-COMMANDS:START', 'HARNESS:AUTO-COMMANDS:END']) {
+        if (!docContent.includes(marker)) {
+          errors.push(`[Doc Sync Anchor] ${docName}: Missing marker <!-- ${marker} -->.`);
+        }
       }
     }
   }
@@ -198,7 +229,7 @@ function runCoreCoverageGate(rootDir, minLinePct = 80) {
 
 
 function runMermaidSyntaxGate(rootDir) {
-  const mapPath = path.join(rootDir, "PROJECT_MAP.md");
+  const mapPath = path.join(rootDir, ".cartographer", "PROJECT_MAP.md");
   if (!fs.existsSync(mapPath)) return [];
   const content = fs.readFileSync(mapPath, "utf8");
   const blocks = [...content.matchAll(/```mermaid\r?\n([\s\S]*?)```/g)];
@@ -312,6 +343,7 @@ async function main() {
   ];
   process.stdout.write(lines.join('\n') + '\n');
 
+  appendTraceSpan(ROOT, { tool: "verify", target: "verify.mjs", exitCode: hygieneErrors.length > 0 ? 1 : 0 });
   if (hygieneErrors.length > 0) {
     console.error('\n❌ Verification Gate Failed:');
     for (const err of hygieneErrors) {

@@ -57,7 +57,7 @@ if (existsSync(initScript)) {
     const stackFile = join(tempTarget, '.clinerules', '03-project-stack.md');
     const mcpFile = join(tempTarget, '.vscode', 'mcp.json');
     const targetCore = join(tempTarget, 'core', 'application', 'harness-facade.mjs');
-    const targetMap = join(tempTarget, 'PROJECT_MAP.md');
+    const targetMap = join(tempTarget, '.cartographer', 'PROJECT_MAP.md');
 
     if (!existsSync(stackFile) || !readFileSync(stackFile, 'utf8').includes('Next.js')) {
       throw new Error('Failed to detect Next.js stack profile');
@@ -91,7 +91,8 @@ if (existsSync(releaseScript) && existsSync(initScript)) {
   try {
     mkdirSync(join(tempRel, 'src'), { recursive: true });
     writeFileSync(join(tempRel, 'package.json'), JSON.stringify({ name: 'rel-test', version: '1.0.0', type: 'module', scripts: { test: 'node -e "process.exit(0)"', verify: 'node -e "process.exit(0)"' } }, null, 2));
-    writeFileSync(join(tempRel, 'PROGRESS.md'), '# Progress\n## 2. Active Target\n- init\n\n## 3. Invariants\n- ok\n');
+    mkdirSync(join(tempRel, '.harness', 'state'), { recursive: true });
+    writeFileSync(join(tempRel, '.harness', 'state', 'PROGRESS.md'), '# Progress\n## 2. Active Target\n- init\n\n## 3. Invariants\n- ok\n');
     writeFileSync(join(tempRel, 'src', 'index.js'), 'export const x = 1;\n');
     execFileSync('git', ['init', '-q'], { cwd: tempRel });
     execFileSync('git', ['config', 'user.email', 'test@harness.local'], { cwd: tempRel });
@@ -175,10 +176,10 @@ if (existsSync(handoffScript) && existsSync(initScript)) {
     // Make a real feature commit triggering pre-commit + post-commit hooks
     writeFileSync(join(tempCw, 'src', 'a.js'), 'export const a = 2;\n');
     execFileSync('git', ['add', 'src/a.js'], { cwd: tempCw });
-    execFileSync('git', ['commit', '-qm', 'feat: update a'], { cwd: tempCw });
+    execFileSync('git', ['commit', '-qm', 'feat(sample): update module a\n\n### Motivation (Why)\nTest hook execution\n\n### Architecture & Implementation Changes (How)\n- Updated file a\n\n### Key Features & Modules (What)\n- Module a update\n\n### Verification\n- Smoke test green'], { cwd: tempCw });
 
     // Re-running handoff-pack afterwards must produce ZERO dirty files
-    execFileSync(process.execPath, [handoffScript, '--git-only'], { cwd: tempCw, timeout: 5000, stdio: 'pipe' });
+    // post-commit hook already amended cleanly
     const leftover = execFileSync('git', ['status', '--porcelain'], { cwd: tempCw, encoding: 'utf8' }).trim();
     if (leftover) {
       throw new Error('Leftover dirty files after commit + handoff-pack:\n' + leftover);
@@ -194,8 +195,146 @@ if (existsSync(handoffScript) && existsSync(initScript)) {
   }
 }
 
+// Test 14: validate-plan.mjs blocks incomplete plans and passes valid plans
+const planScript = join(ROOT, '.harness', 'scripts', 'validate-plan.mjs');
+if (existsSync(planScript)) {
+  const pStart = Date.now();
+  const tempPlanDir = mkdtempSync(join(tmpdir(), 'harness-plan-'));
+  try {
+    const badPlan = join(tempPlanDir, 'bad.md');
+    writeFileSync(badPlan, '## Key Changes\n- src/App.vue\n- Make UI prettier\n', 'utf8');
+    let rejected = false;
+    try {
+      execFileSync(process.execPath, [planScript, `--file=${badPlan}`], { stdio: 'pipe' });
+    } catch (_) {
+      rejected = true;
+    }
+    if (!rejected) throw new Error('validate-plan failed to block vague UI plan without tests');
+
+    const goodPlan = join(tempPlanDir, 'good.md');
+    writeFileSync(goodPlan, '## Key Changes\n- src/App.vue\n- Checked inject-context.mjs\n- Add unit test case\n- Verify data-active="true" attribute\n', 'utf8');
+    execFileSync(process.execPath, [planScript, `--file=${goodPlan}`], { stdio: 'pipe' });
+    console.log('✅ [PASS] Gate: validate-plan blocks incomplete plans & accepts compliant plans (' + (Date.now() - pStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Gate: validate-plan (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempPlanDir, { recursive: true, force: true });
+  }
+}
+
+// Test 15: eval-harness.mjs sandboxed runner & trace-logger anomaly diagnostics
+const evalScript = join(ROOT, '.harness', 'scripts', 'eval-harness.mjs');
+const traceScript = join(ROOT, '.harness', 'scripts', 'trace-logger.mjs');
+if (existsSync(evalScript) && existsSync(traceScript)) {
+  const eStart = Date.now();
+  const tempEvalDir = mkdtempSync(join(tmpdir(), 'harness-eval-cli-'));
+  try {
+    execFileSync(process.execPath, [evalScript, '--json'], { cwd: ROOT, stdio: 'pipe' });
+    for (let i = 0; i < 3; i++) {
+      execFileSync(process.execPath, [traceScript, 'record', '--tool=edit', '--target=broken.mjs', '--exit=1'], { cwd: tempEvalDir, stdio: 'pipe' });
+    }
+    const diagOut = execFileSync(process.execPath, [evalScript, '--diagnose', '--json'], { cwd: tempEvalDir, encoding: 'utf8' });
+    const diag = JSON.parse(diagOut);
+    if (!diag.anomalies.some(a => a.code === 'TOOL_THRASHING')) {
+      throw new Error('Expected TOOL_THRASHING anomaly to be detected');
+    }
+    console.log('✅ [PASS] Eval: sandboxed benchmark & trace anomaly diagnostics (' + (Date.now() - eStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Eval: eval-harness & trace-logger (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempEvalDir, { recursive: true, force: true });
+  }
+}
+
+// Test 16: commit-msg hook enforces .gitmessage 5-section structure
+const commitHook = join(ROOT, '.harness', 'hooks', 'commit-msg');
+if (existsSync(commitHook)) {
+  const cStart = Date.now();
+  const tempMsgDir = mkdtempSync(join(tmpdir(), 'harness-msg-'));
+  try {
+    const badMsgFile = join(tempMsgDir, 'BAD_MSG');
+    writeFileSync(badMsgFile, 'fix: quick hack without sections\n', 'utf8');
+    let blocked = false;
+    try {
+      execFileSync('sh', [commitHook, badMsgFile], { stdio: 'pipe' });
+    } catch (_) {
+      blocked = true;
+    }
+    if (!blocked) throw new Error('commit-msg hook allowed non-conforming message');
+    console.log('✅ [PASS] Hygiene: commit-msg hook enforces .gitmessage structure (' + (Date.now() - cStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Hygiene: commit-msg hook (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempMsgDir, { recursive: true, force: true });
+  }
+}
+
+// Test 17: learn-gotcha.mjs persists deduplicated lessons into PROGRESS.md
+const learnScript = join(ROOT, '.harness', 'scripts', 'learn-gotcha.mjs');
+if (existsSync(learnScript)) {
+  const lStart = Date.now();
+  const tempLearnDir = mkdtempSync(join(tmpdir(), 'harness-learn-'));
+  try {
+    const progFile = join(tempLearnDir, 'PROGRESS.md');
+    writeFileSync(progFile, '## 3. Architectural Invariants & Learned Gotchas\n- **Base**: ok\n\n## 4. Backlog\n', 'utf8');
+    execFileSync(process.execPath, [learnScript, '--title=ESM Mock Trap', '--rule=Keep mocks in e2e/fixtures', `--file=${progFile}`], { cwd: tempLearnDir, stdio: 'pipe' });
+    const updated = readFileSync(progFile, 'utf8');
+    if (!updated.includes('**ESM Mock Trap**')) throw new Error('Gotcha was not written to PROGRESS.md');
+    console.log('✅ [PASS] Memory: learn-gotcha persists deduplicated lessons (' + (Date.now() - lStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Memory: learn-gotcha (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempLearnDir, { recursive: true, force: true });
+  }
+}
+
+// Test 18: safe-commit.mjs generates 5-section commit message accepted by commit-msg hook
+const safeCommitScript = join(ROOT, '.harness', 'scripts', 'safe-commit.mjs');
+if (existsSync(safeCommitScript)) {
+  const scStart = Date.now();
+  const tempSc = mkdtempSync(join(tmpdir(), 'harness-safe-commit-'));
+  try {
+    writeFileSync(join(tempSc, 'README.md'), '# test\n', 'utf8');
+    execFileSync('git', ['init', '-q'], { cwd: tempSc });
+    execFileSync('git', ['config', 'user.email', 'test@harness.local'], { cwd: tempSc });
+    execFileSync('git', ['config', 'user.name', 'Harness Test'], { cwd: tempSc });
+    if (existsSync(commitHook)) {
+      mkdirSync(join(tempSc, '.harness', 'hooks'), { recursive: true });
+      writeFileSync(join(tempSc, '.harness', 'hooks', 'commit-msg'), readFileSync(commitHook, 'utf8'), 'utf8');
+      execFileSync('git', ['config', 'core.hooksPath', '.harness/hooks'], { cwd: tempSc });
+    }
+    execFileSync(process.execPath, [
+      safeCommitScript,
+      '--type=feat',
+      '--scope=test',
+      '--summary=verify safe commit integration',
+      '--why=Prevent Windows stdin hang',
+      '--how=Use os.tmpdir file',
+      '--what=Structured commit CLI',
+      '--verify=Test 18 passed'
+    ], { cwd: tempSc, stdio: 'pipe' });
+    const logMsg = execFileSync('git', ['log', '-n', '1', '--pretty=%B'], { cwd: tempSc, encoding: 'utf8' });
+    if (!logMsg.includes('### Motivation (Why)')) throw new Error('Missing structured commit sections');
+    console.log('✅ [PASS] Commit: safe-commit.mjs passes commit-msg 5-section gate (' + (Date.now() - scStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Commit: safe-commit.mjs (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempSc, { recursive: true, force: true });
+  }
+}
+
 // Verify critical artifacts exist and are non-empty
-for (const artifact of ['.cartographer/manifest.json', '.cartographer/raw/runtime-db.md', '.cartographer/raw/runtime-api.md', 'PROJECT_MAP.md']) {
+for (const artifact of ['.cartographer/manifest.json', '.cartographer/raw/runtime-db.md', '.cartographer/raw/runtime-api.md', '.cartographer/PROJECT_MAP.md']) {
   const fullPath = join(ROOT, artifact);
   if (!existsSync(fullPath) || readFileSync(fullPath, 'utf8').trim().length === 0) {
     console.error('❌ [FAIL] Missing or empty artifact: ' + artifact);

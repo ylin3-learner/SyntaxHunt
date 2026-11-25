@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-25T06:21:47.621Z",
+  "generatedAt": "2026-11-25T12:59:11.551Z",
   "summary": {
-    "totalFiles": 131,
+    "totalFiles": 132,
     "circularDependencies": 0,
-    "orphanFiles": 131,
+    "orphanFiles": 132,
     "godModules": 0
   },
   "circularDependencies": [],
@@ -51,6 +51,7 @@
     ".harness\\scripts\\harness.mjs",
     ".harness\\scripts\\inject-context.mjs",
     ".harness\\scripts\\mcp-server.mjs",
+    ".harness\\scripts\\preflight.mjs",
     ".harness\\scripts\\release.mjs",
     ".harness\\scripts\\sync-map.mjs",
     ".harness\\scripts\\test-harness.mjs",
