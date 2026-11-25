@@ -333,6 +333,33 @@ if (existsSync(safeCommitScript)) {
   }
 }
 
+// Test 19: init.mjs --force --commit cleanly commits all harness files without .gitignore errors
+if (existsSync(initScript)) {
+  const acStart = Date.now();
+  const tempAc = mkdtempSync(join(tmpdir(), 'harness-autocommit-'));
+  try {
+    writeFileSync(join(tempAc, 'package.json'), JSON.stringify({ name: 'ac-app', type: 'module' }, null, 2));
+    writeFileSync(join(tempAc, 'PROGRESS.md'), '# Legacy Progress\n', 'utf8');
+    execFileSync('git', ['init', '-q'], { cwd: tempAc });
+    execFileSync('git', ['config', 'user.email', 'test@harness.local'], { cwd: tempAc });
+    execFileSync('git', ['config', 'user.name', 'Harness Test'], { cwd: tempAc });
+    execFileSync('git', ['add', '.'], { cwd: tempAc });
+    execFileSync('git', ['commit', '-qm', 'init'], { cwd: tempAc });
+
+    execFileSync(process.execPath, [initScript, '--force', '--commit'], { cwd: tempAc, timeout: 10000, stdio: 'pipe' });
+    const dirtyAfter = execFileSync('git', ['status', '--porcelain'], { cwd: tempAc, encoding: 'utf8' }).trim();
+    if (dirtyAfter) throw new Error('Expected clean working tree after init --commit, got:\n' + dirtyAfter);
+    if (existsSync(join(tempAc, 'PROGRESS.md'))) throw new Error('Legacy root PROGRESS.md was not cleaned up after migration');
+    console.log('✅ [PASS] Setup: init.mjs --force --commit cleanly commits & migrates legacy docs (' + (Date.now() - acStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Setup: init.mjs --force --commit (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempAc, { recursive: true, force: true });
+  }
+}
+
 // Verify critical artifacts exist and are non-empty
 for (const artifact of ['.cartographer/manifest.json', '.cartographer/raw/runtime-db.md', '.cartographer/raw/runtime-api.md', '.cartographer/PROJECT_MAP.md']) {
   const fullPath = join(ROOT, artifact);

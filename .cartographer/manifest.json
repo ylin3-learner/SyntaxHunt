@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T15:20:23.577Z",
+  "generatedAt": "2026-11-25T15:27:15.908Z",
   "files": {
     ".verify-state.json": {
       "hash": "85778135381722cd",
@@ -202,8 +202,8 @@
       "size": 3375
     },
     ".harness\\scripts\\test-harness.mjs": {
-      "hash": "5c04bed7b8c0b39e",
-      "size": 17473
+      "hash": "a1ba5f6bbbd7cfea",
+      "size": 19075
     },
     ".harness\\scripts\\trace-logger.mjs": {
       "hash": "ab18c83e4c3cae2f",
