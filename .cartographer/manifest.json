@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T07:20:43.766Z",
+  "generatedAt": "2026-11-25T08:12:25.874Z",
   "files": {
     ".verify-state.json": {
       "hash": "85778135381722cd",
@@ -18,8 +18,8 @@
       "size": 171937
     },
     "package.json": {
-      "hash": "f797e13a0a7c4f5b",
-      "size": 1434
+      "hash": "80a3f47a1f254ab7",
+      "size": 1490
     },
     "playwright.config.ts": {
       "hash": "490106576047ee77",
@@ -173,21 +173,25 @@
       "hash": "66ced831e7e70140",
       "size": 1680
     },
+    ".harness\\scripts\\preflight.mjs": {
+      "hash": "eaa4681df304a20b",
+      "size": 4805
+    },
     ".harness\\scripts\\release.mjs": {
-      "hash": "09da1967e4d75cb3",
-      "size": 7188
+      "hash": "bee9e1542c2c4d12",
+      "size": 7195
     },
     ".harness\\scripts\\sync-map.mjs": {
       "hash": "5cf36aac88f0262f",
       "size": 2220
     },
     ".harness\\scripts\\test-harness.mjs": {
-      "hash": "0c6be9bb0fd9f8e1",
-      "size": 10084
+      "hash": "329700b561efe6b9",
+      "size": 10626
     },
     ".harness\\scripts\\verify.mjs": {
-      "hash": "a9bdcf1f764c5b1b",
-      "size": 11720
+      "hash": "2c6fb64cc0ffbea9",
+      "size": 12981
     },
     "core\\adapters\\web-ts.adapter.mjs": {
       "hash": "43aaec5a62f484b7",
@@ -202,8 +206,8 @@
       "size": 5153
     },
     "core\\services\\circuit-breaker.mjs": {
-      "hash": "868cdd31334f71ad",
-      "size": 1468
+      "hash": "70646afe5cb8bdd2",
+      "size": 1469
     },
     "core\\services\\graph-engine.mjs": {
       "hash": "4c63cd72e9ed64b6",

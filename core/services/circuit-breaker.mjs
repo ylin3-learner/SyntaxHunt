@@ -34,7 +34,7 @@ export function recordFailure({ maxFailures = 3, timeWindowMs, now = new Date() 
 export function reset({ now = new Date() } = {}) {
   failureCount = 0;
   tripState = false;
-  lastFailureTime = now;
+  lastFailureTime = null;
   return { failureCount, tripState, resetAt: now.toISOString() };
 }
 

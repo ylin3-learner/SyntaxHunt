@@ -126,6 +126,30 @@ function runHarnessHygieneGates(rootDir) {
     }
   }
 
+
+  // Gate 8: Enforce parity between core/ and templates/core/ (prevent split-brain drift)
+  const coreDir = path.join(rootDir, 'core');
+  const tplCoreDir = path.join(rootDir, 'templates', 'core');
+  if (fs.existsSync(coreDir) && fs.existsSync(tplCoreDir)) {
+    const walkRel = (base, cur = base) => {
+      let out = [];
+      for (const e of fs.readdirSync(cur, { withFileTypes: true })) {
+        const full = path.join(cur, e.name);
+        if (e.isDirectory()) out = out.concat(walkRel(base, full));
+        else out.push(path.relative(base, full).replace(/\\/g, '/'));
+      }
+      return out;
+    };
+    const coreFiles = walkRel(coreDir);
+    for (const rel of coreFiles) {
+      const a = path.join(coreDir, rel);
+      const b = path.join(tplCoreDir, rel);
+      if (!fs.existsSync(b) || fs.readFileSync(a, 'utf8') !== fs.readFileSync(b, 'utf8')) {
+        errors.push(`[Core Drift] core/${rel} is out of sync with templates/core/${rel}. Sync both directories.`);
+      }
+    }
+  }
+
   return errors;
 }
 
@@ -160,12 +184,11 @@ function runCoreCoverageGate(rootDir, minLinePct = 80) {
   } catch (err) {
     const combined = ((err.stdout || "") + "\n" + (err.stderr || "")).replace(/\x1b\[[0-9;]*m/g, "");
     const match = combined.match(/all files\s*\|\s*([0-9.]+)/i);
-    if (match) {
-      const linePct = parseFloat(match[1]);
-      return linePct >= minLinePct
-        ? { linePct, error: null }
-        : { linePct, error: `[Core Coverage] Line coverage ${linePct.toFixed(1)}% is below required ${minLinePct}%` };
-    }
+    const linePct = match ? parseFloat(match[1]) : 0;
+    return {
+      linePct,
+      error: `[Core Tests Failed] core.test.mjs exited with failure:\n${combined.split(/\r?\n/).slice(-10).join('\n')}`,
+    };
     return {
       linePct: 0,
       error: `[Core Coverage] Test execution failed: ${combined.trim() || err.message}`,
@@ -257,6 +280,11 @@ async function main() {
     process.exit(0);
   }
 
+  // Count active static hygiene gates dynamically from source markers
+  const selfSrc = fs.readFileSync(new URL(import.meta.url), 'utf8');
+  const gateMatches = selfSrc.match(/\/\/ Gate \d+:/g);
+  const staticGateCount = gateMatches ? gateMatches.length : 7;
+
   // Run automated Harness Hygiene Gates
   const hygieneErrors = [
     ...runHarnessHygieneGates(ROOT),
@@ -279,6 +307,7 @@ async function main() {
     `- Verification state: ${state.state || "closed"}`,
     `- Failure count: ${state.failureCount ?? 0}`,
     `- Core test coverage: ${covResult.linePct.toFixed(1)}%`,
+    `- Static hygiene gates: ${staticGateCount}`,
     `- Harness hygiene errors: ${hygieneErrors.length}`,
   ];
   process.stdout.write(lines.join('\n') + '\n');

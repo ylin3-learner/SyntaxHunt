@@ -73,8 +73,7 @@ function runNpxSandboxSmoke(kitRoot) {
     fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'sandbox-app', type: 'module' }, null, 2) + '\n');
     run('git', ['add', '.'], tmpDir);
     run('git', ['commit', '-qm', 'init'], tmpDir);
-    const npxBin = 'npx';
-    run(npxBin, [kitRoot, '--force', '--commit'], tmpDir);
+    run(process.execPath, [path.join(kitRoot, 'init.mjs'), '--force', '--commit'], tmpDir);
     const npmBin = 'npm';
     run(npmBin, ['test'], tmpDir);
     run(npmBin, ['run', 'verify', '--', '--targeted'], tmpDir);

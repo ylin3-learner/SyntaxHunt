@@ -14,7 +14,8 @@
     "sync-map": "node .harness/scripts/sync-map.mjs",
     "test:harness": "node .harness/scripts/test-harness.mjs",
     "release": "node .harness/scripts/release.mjs",
-    "sync-push": "node .harness/scripts/git-sync.mjs"
+    "sync-push": "node .harness/scripts/git-sync.mjs",
+    "preflight": "node .harness/scripts/preflight.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",

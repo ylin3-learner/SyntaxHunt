@@ -9,6 +9,7 @@ const TIMEOUT_MS = 4000;
 
 const checks = [
   { name: 'Syntax: init.mjs', args: ['--check', 'init.mjs'], skipIfMissing: true },
+  { name: 'Syntax: preflight.mjs', args: ['--check', '.harness/scripts/preflight.mjs'], skipIfMissing: true },
   { name: 'Pipeline: extract-skeleton', args: ['.harness/scripts/extract-skeleton.mjs'] },
   { name: 'Pipeline: analyze-risks', args: ['.harness/scripts/analyze-risks.mjs'] },
   { name: 'Pipeline: generate-map-md', args: ['.harness/scripts/generate-map-md.mjs'] },
@@ -67,6 +68,9 @@ if (existsSync(initScript)) {
     if (!existsSync(targetCore) || !existsSync(targetMap)) {
       throw new Error('Failed to sync core/ or auto-generate PROJECT_MAP.md');
     }
+    // Also execute target project's npm test and verify --targeted inside the sandbox (prevents release-time surprises)
+    execFileSync(process.execPath, [join(tempTarget, '.harness', 'scripts', 'test-harness.mjs')], { cwd: tempTarget, timeout: 10000, stdio: 'pipe' });
+    execFileSync(process.execPath, [join(tempTarget, '.harness', 'scripts', 'verify.mjs'), '--targeted'], { cwd: tempTarget, timeout: 10000, stdio: 'pipe' });
 
     console.log('✅ [PASS] Wizard: init.mjs target setup & stack detection (' + (Date.now() - wizardStart) + 'ms)');
     passed++;
