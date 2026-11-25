@@ -78,6 +78,118 @@ if (existsSync(initScript)) {
   }
 }
 
+
+// Test release.mjs lifecycle resilience: auto-commits harness state artifacts, blocks dirty source code
+const releaseScript = join(ROOT, '.harness', 'scripts', 'release.mjs');
+if (existsSync(releaseScript) && existsSync(initScript)) {
+  const relStart = Date.now();
+  const tempRel = mkdtempSync(join(tmpdir(), 'harness-release-gate-'));
+  try {
+    mkdirSync(join(tempRel, 'src'), { recursive: true });
+    writeFileSync(join(tempRel, 'package.json'), JSON.stringify({ name: 'rel-test', version: '1.0.0', type: 'module', scripts: { test: 'node -e "process.exit(0)"', verify: 'node -e "process.exit(0)"' } }, null, 2));
+    writeFileSync(join(tempRel, 'PROGRESS.md'), '# Progress\n## 2. Active Target\n- init\n\n## 3. Invariants\n- ok\n');
+    writeFileSync(join(tempRel, 'src', 'index.js'), 'export const x = 1;\n');
+    execFileSync('git', ['init', '-q'], { cwd: tempRel });
+    execFileSync('git', ['config', 'user.email', 'test@harness.local'], { cwd: tempRel });
+    execFileSync('git', ['config', 'user.name', 'Harness Test'], { cwd: tempRel });
+    execFileSync('git', ['add', '.'], { cwd: tempRel });
+    execFileSync('git', ['commit', '-qm', 'chore: init'], { cwd: tempRel });
+
+    // 1. Simulate dirty harness artifact (PROGRESS.md) -> release --no-push must auto-commit & succeed
+    writeFileSync(join(tempRel, 'PROGRESS.md'), '# Progress\n## 2. Active Target\n- updated by handoff\n\n## 3. Invariants\n- ok\n');
+    execFileSync(process.execPath, [releaseScript, '--no-push'], { cwd: tempRel, timeout: 15000, stdio: 'pipe' });
+
+    // 2. Simulate dirty source code (src/index.js) -> release --no-push must abort with non-zero exit
+    writeFileSync(join(tempRel, 'src', 'index.js'), 'export const x = 2;\n');
+    let blockedDirtySource = false;
+    try {
+      execFileSync(process.execPath, [releaseScript, '--no-push'], { cwd: tempRel, timeout: 15000, stdio: 'pipe' });
+    } catch {
+      blockedDirtySource = true;
+    }
+    if (!blockedDirtySource) {
+      throw new Error('release.mjs failed to block uncommitted source file changes');
+    }
+
+    console.log('✅ [PASS] Lifecycle: release gate & harness state auto-commit (' + (Date.now() - relStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Lifecycle: release gate (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempRel, { recursive: true, force: true });
+  }
+}
+
+
+// Test extract-runtime.mjs Firebase Realtime DB ref() path extraction
+const extractRuntimeScript = join(ROOT, '.harness', 'scripts', 'extract-runtime.mjs');
+if (existsSync(extractRuntimeScript)) {
+  const rtStart = Date.now();
+  const tempRt = mkdtempSync(join(tmpdir(), 'harness-rtdb-test-'));
+  try {
+    mkdirSync(join(tempRt, 'src'), { recursive: true });
+    writeFileSync(join(tempRt, 'package.json'), JSON.stringify({ name: 'rtdb-app', dependencies: { firebase: '^11.0.0' } }, null, 2));
+    writeFileSync(join(tempRt, 'src', 'sync.ts'), "import { ref } from 'firebase/database';\nconst r = ref(db, 'classrooms/room-1/status');\n");
+    execFileSync(process.execPath, [extractRuntimeScript], { cwd: tempRt, timeout: TIMEOUT_MS, stdio: 'pipe' });
+
+    const dbMd = readFileSync(join(tempRt, '.cartographer', 'raw', 'runtime-db.md'), 'utf8');
+    if (!dbMd.includes('classrooms') || !dbMd.includes('rtdb:src/sync.ts')) {
+      throw new Error('Failed to extract Firebase Realtime DB ref() path into runtime-db.md');
+    }
+    console.log('✅ [PASS] Runtime: Firebase Realtime DB ref() extraction (' + (Date.now() - rtStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Runtime: Firebase Realtime DB ref() extraction (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempRt, { recursive: true, force: true });
+  }
+}
+
+
+// Test post-commit & handoff-pack idempotency: zero leftover dirty files after commit
+const handoffScript = join(ROOT, '.harness', 'scripts', 'handoff-pack.mjs');
+if (existsSync(handoffScript) && existsSync(initScript)) {
+  const cwStart = Date.now();
+  const tempCw = mkdtempSync(join(tmpdir(), 'harness-clean-commit-'));
+  try {
+    mkdirSync(join(tempCw, 'src'), { recursive: true });
+    writeFileSync(join(tempCw, 'package.json'), JSON.stringify({ name: 'cw-app', type: 'module', scripts: { test: 'node -e "process.exit(0)"', verify: 'node -e "process.exit(0)"' } }, null, 2));
+    writeFileSync(join(tempCw, 'src', 'a.js'), 'export const a = 1;\n');
+    execFileSync('git', ['init', '-q'], { cwd: tempCw });
+    execFileSync('git', ['config', 'user.email', 'test@harness.local'], { cwd: tempCw });
+    execFileSync('git', ['config', 'user.name', 'Harness Test'], { cwd: tempCw });
+    execFileSync('git', ['add', '.'], { cwd: tempCw });
+    execFileSync('git', ['commit', '-qm', 'init'], { cwd: tempCw });
+
+    // Install harness hooks & scripts into temp repo
+    execFileSync(process.execPath, [initScript, '--force'], { cwd: tempCw, timeout: 10000, stdio: 'pipe' });
+    execFileSync('git', ['add', '-A'], { cwd: tempCw });
+    execFileSync('git', ['commit', '--no-verify', '-qm', 'chore: harness init'], { cwd: tempCw });
+
+    // Make a real feature commit triggering pre-commit + post-commit hooks
+    writeFileSync(join(tempCw, 'src', 'a.js'), 'export const a = 2;\n');
+    execFileSync('git', ['add', 'src/a.js'], { cwd: tempCw });
+    execFileSync('git', ['commit', '-qm', 'feat: update a'], { cwd: tempCw });
+
+    // Re-running handoff-pack afterwards must produce ZERO dirty files
+    execFileSync(process.execPath, [handoffScript, '--git-only'], { cwd: tempCw, timeout: 5000, stdio: 'pipe' });
+    const leftover = execFileSync('git', ['status', '--porcelain'], { cwd: tempCw, encoding: 'utf8' }).trim();
+    if (leftover) {
+      throw new Error('Leftover dirty files after commit + handoff-pack:\n' + leftover);
+    }
+
+    console.log('✅ [PASS] Hygiene: post-commit hook leaves zero dirty files (' + (Date.now() - cwStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Hygiene: post-commit clean worktree (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempCw, { recursive: true, force: true });
+  }
+}
+
 // Verify critical artifacts exist and are non-empty
 for (const artifact of ['.cartographer/manifest.json', '.cartographer/raw/runtime-db.md', '.cartographer/raw/runtime-api.md', 'PROJECT_MAP.md']) {
   const fullPath = join(ROOT, artifact);

@@ -4,6 +4,9 @@
 - (inferred via BaaS client query)
 - + teacher_id uuid references auth.users(id) default auth.uid()
 
+### Table: `classrooms` (rtdb:.harness/scripts/test-harness.mjs)
+- (inferred via Firebase Realtime DB ref)
+
 ### Table: `classroom_state` (client:src/composables/useClassroomSync.ts)
 - (inferred via BaaS client query)
 - + teacher_id uuid references auth.users(id) default auth.uid()

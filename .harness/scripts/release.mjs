@@ -108,10 +108,18 @@ function main() {
     process.exit(0);
   }
 
-  const dirty = run('git', ['status', '--porcelain'], ROOT, 'pipe').trim();
+  const dirty = run('git', ['status', '--porcelain'], ROOT, 'pipe').replace(/^[\r\n]+|[\r\n]+$/g, '');
   if (dirty) {
-    console.error('❌ [release] Aborted: working tree is dirty. Commit or stash changes first.\n' + dirty);
-    process.exit(1);
+    const autoArtifacts = /^(PROGRESS\.md|HANDOFF\.md|PROJECT_MAP\.md|README(?:\.zh-TW)?\.md|\.cartographer\/)/;
+    const dirtyFiles = dirty.split(/\r?\n/).filter(Boolean).map(l => l.slice(3).trim().replace(/^"|"$/g, ""));
+    const nonAuto = dirtyFiles.filter(f => !autoArtifacts.test(f));
+    if (nonAuto.length > 0) {
+      console.error('❌ [release] Aborted: working tree has uncommitted source changes. Commit or stash first.\n' + dirty);
+      process.exit(1);
+    }
+    console.log('ℹ️ [release] Auto-committing harness state artifacts before cutting release...');
+    run('git', ['add', ...dirtyFiles], ROOT);
+    run('git', ['commit', '--no-verify', '-m', 'chore(harness): sync state before release'], ROOT);
   }
 
   const existingTags = run('git', ['tag', '-l', tagName], ROOT, 'pipe').trim();

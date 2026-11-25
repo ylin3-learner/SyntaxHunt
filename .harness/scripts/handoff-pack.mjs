@@ -23,6 +23,7 @@ function readJsonSafe(filePath, fallback = {}) {
 
 function main() {
   const ROOT = process.cwd();
+  const GIT_ONLY = process.argv.includes('--git-only');
   const now = new Date().toISOString();
 
   // 1. Real Git State
@@ -33,6 +34,24 @@ function main() {
   const recentCommits = runCmd('git', ['log', '-n', '5', '--oneline'], ROOT) || 'none';
   const dirtyFiles = runCmd('git', ['status', '-s'], ROOT);
   const gitClean = dirtyFiles.length === 0;
+
+  if (GIT_ONLY) {
+    const progressPath = path.join(ROOT, 'PROGRESS.md');
+    if (fs.existsSync(progressPath)) {
+      let prog = fs.readFileSync(progressPath, 'utf8');
+      const shortHash = headCommit.split(' ')[0] || 'unknown';
+      prog = prog.replace(/(- \*\*Last Completed\*\*: )`[^`]+`/, `$1\`${shortHash}\``);
+      fs.writeFileSync(progressPath, prog, 'utf8');
+    }
+    const handoffPath = path.join(ROOT, 'HANDOFF.md');
+    if (fs.existsSync(handoffPath)) {
+      let ho = fs.readFileSync(handoffPath, 'utf8');
+      ho = ho.replace(/(- \*\*HEAD Commit\*\*: )`[^`]+`/, `$1\`${headCommit}\``)
+             .replace(/- \*\*Working Tree\*\*: .*/m, '- **Working Tree**: ✅ Clean (0 uncommitted changes)');
+      fs.writeFileSync(handoffPath, ho, 'utf8');
+    }
+    process.exit(0);
+  }
 
   // 2. Real Test Suite Execution (Deterministic)
   const testOutput = runCmd(process.execPath, [path.join(ROOT, '.harness', 'scripts', 'test-harness.mjs')], ROOT);

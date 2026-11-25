@@ -99,6 +99,9 @@ function extractDbSchemas(files, stack) {
       for (const [, col] of src.matchAll(/\bcollection\(\s*[^,]+,\s*['"]([a-zA-Z0-9_-]+)['"]\s*\)/g)) {
         if (!seenTables.has(col)) seenTables.set(col, { source: `firestore:${rel}`, cols: ['(inferred via Firestore collection)'] });
       }
+      for (const [, rawPath] of src.matchAll(/\bref\(\s*[^,]+,\s*['"`]([a-zA-Z0-9_-]+)(?:\/[^'"`]*)?['"`]\s*\)/g)) {
+        if (!seenTables.has(rawPath)) seenTables.set(rawPath, { source: `rtdb:${rel}`, cols: ['(inferred via Firebase Realtime DB ref)'] });
+      }
     }
   }
 

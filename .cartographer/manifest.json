@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T06:41:19.905Z",
+  "generatedAt": "2026-11-25T07:20:43.766Z",
   "files": {
     ".verify-state.json": {
       "hash": "85778135381722cd",
@@ -142,8 +142,8 @@
       "size": 4909
     },
     ".harness\\scripts\\extract-runtime.mjs": {
-      "hash": "35080f0cab251ae4",
-      "size": 8249
+      "hash": "bfbf624283ebd963",
+      "size": 8322
     },
     ".harness\\scripts\\extract-skeleton.mjs": {
       "hash": "9c020bc38e3cd0fc",
@@ -158,8 +158,8 @@
       "size": 3747
     },
     ".harness\\scripts\\handoff-pack.mjs": {
-      "hash": "67fbc60f7ec94e6b",
-      "size": 8301
+      "hash": "2bd08a7a65bc54ab",
+      "size": 9153
     },
     ".harness\\scripts\\harness.mjs": {
       "hash": "304ee9082fa9188c",
@@ -174,20 +174,20 @@
       "size": 1680
     },
     ".harness\\scripts\\release.mjs": {
-      "hash": "0d1150eb5a87711d",
-      "size": 6570
+      "hash": "09da1967e4d75cb3",
+      "size": 7188
     },
     ".harness\\scripts\\sync-map.mjs": {
       "hash": "5cf36aac88f0262f",
       "size": 2220
     },
     ".harness\\scripts\\test-harness.mjs": {
-      "hash": "ecf3d61f0cdf041d",
-      "size": 3958
+      "hash": "0c6be9bb0fd9f8e1",
+      "size": 10084
     },
     ".harness\\scripts\\verify.mjs": {
-      "hash": "2aa05e995d2e9e71",
-      "size": 10767
+      "hash": "a9bdcf1f764c5b1b",
+      "size": 11720
     },
     "core\\adapters\\web-ts.adapter.mjs": {
       "hash": "43aaec5a62f484b7",

@@ -1,3 +1,21 @@
 #!/usr/bin/env sh
-# Baseline & docs are now synced and staged cleanly in pre-commit
+if [ "$HARNESS_POST_COMMIT_LOCK" = "1" ]; then
+  exit 0
+fi
+
+unset GIT_INDEX_FILE
+
+GIT_DIR_PATH="$(git rev-parse --git-dir 2>/dev/null || echo .git)"
+if [ -d "$GIT_DIR_PATH/rebase-merge" ] || [ -d "$GIT_DIR_PATH/rebase-apply" ] || [ -f "$GIT_DIR_PATH/MERGE_HEAD" ]; then
+  exit 0
+fi
+
+if [ -f ".harness/scripts/handoff-pack.mjs" ]; then
+  node .harness/scripts/handoff-pack.mjs --git-only >/dev/null 2>&1 || true
+  DIRTY_STATE=$(git status --porcelain 2>/dev/null || true)
+  if [ -n "$DIRTY_STATE" ]; then
+    git add -A 2>/dev/null || true
+    HARNESS_POST_COMMIT_LOCK=1 git commit --amend --no-edit --no-verify >/dev/null 2>&1 || true
+  fi
+fi
 exit 0

@@ -109,6 +109,23 @@ function runHarnessHygieneGates(rootDir) {
     }
   }
 
+
+  // Gate 7: Enforce post-commit hook resilience (recursion lock, GIT_INDEX_FILE unset, full-tree add)
+  for (const hookRel of ['.harness/hooks/post-commit', 'templates/.harness/hooks/post-commit']) {
+    const hookPath = path.join(rootDir, hookRel);
+    if (!fs.existsSync(hookPath)) continue;
+    const hContent = fs.readFileSync(hookPath, 'utf8');
+    if (!hContent.includes('HARNESS_POST_COMMIT_LOCK')) {
+      errors.push(`[Post-Commit Hygiene] ${hookRel}: Missing HARNESS_POST_COMMIT_LOCK recursion guard.`);
+    }
+    if (hContent.includes('--amend') && !hContent.includes('unset GIT_INDEX_FILE')) {
+      errors.push(`[Post-Commit Hygiene] ${hookRel}: Must 'unset GIT_INDEX_FILE' before amending in post-commit hook.`);
+    }
+    if (hContent.includes('--amend') && !/git\s+add\s+-A\b/.test(hContent)) {
+      errors.push(`[Post-Commit Hygiene] ${hookRel}: Must use full-tree 'git add -A' to prevent leftover untracked artifacts.`);
+    }
+  }
+
   return errors;
 }
 
