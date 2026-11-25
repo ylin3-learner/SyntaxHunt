@@ -178,3 +178,42 @@ export function detectAggregateRoots(forward, { runtimeDbFiles, inboundThreshold
 
   return roots;
 }
+
+/**
+ * Detect peer modules that share state/service hubs (e.g. CloudDatabase, stores, sockets)
+ * with the target modules — crucial for catching cross-role / producer-consumer sync bugs.
+ *
+ * @param {Map<string, string[]>} forward  Forward dependency map (importer -> imported[]).
+ * @param {Set<string>|string[]} startIds  Target module IDs being inspected.
+ * @param {object} [opts]
+ * @param {number} [opts.maxHubFanIn=12]   Ignore overly generic utils imported by too many files.
+ * @returns {Array<{peer: string, viaHubs: string[]}>}
+ */
+export function detectPeerConsumers(forward, startIds, { maxHubFanIn = 12 } = {}) {
+  const targets = new Set(startIds);
+  const reverse = new Map();
+  for (const [mod, deps] of forward) {
+    for (const d of deps) {
+      if (!reverse.has(d)) reverse.set(d, new Set());
+      reverse.get(d).add(mod);
+    }
+  }
+
+  const peerHubs = new Map();
+  for (const t of targets) {
+    const hubs = forward.get(t) || [];
+    for (const hub of hubs) {
+      const consumers = reverse.get(hub);
+      if (!consumers || consumers.size < 2 || consumers.size > maxHubFanIn) continue;
+      for (const peer of consumers) {
+        if (targets.has(peer)) continue;
+        if (!peerHubs.has(peer)) peerHubs.set(peer, new Set());
+        peerHubs.get(peer).add(hub);
+      }
+    }
+  }
+
+  return [...peerHubs.entries()]
+    .map(([peer, hubs]) => ({ peer, viaHubs: [...hubs].sort() }))
+    .sort((a, b) => b.viaHubs.length - a.viaHubs.length || a.peer.localeCompare(b.peer));
+}

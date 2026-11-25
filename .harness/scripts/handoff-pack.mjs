@@ -71,7 +71,7 @@ function main() {
       file: path.join(ROOT, 'README.zh-TW.md'),
       block: [
         '<!-- HARNESS:AUTO-STATUS:START -->',
-        `> **即時架構狀態**：\`${passMatches.length}/${totalTests}\` 回歸測試通過 | \`\({coreFiles.length}\` 個 DDD 核心模組 (覆蓋率 \`\){coreCoverage}\`) (\`#core/*\`) | \`6\` 道靜態衛生防線啟用中`,
+        `> **即時架構狀態**：\`${passMatches.length}/${totalTests}\` 回歸測試通過 | \`${coreFiles.length}\` 個 DDD 核心模組 (覆蓋率 \`${coreCoverage}\`) (\`#core/*\`) | \`6\` 道靜態衛生防線啟用中`,
         '<!-- HARNESS:AUTO-STATUS:END -->',
       ].join('\n'),
     },
@@ -142,7 +142,7 @@ function main() {
     const shortHash = headCommit.split(' ')[0] || 'unknown';
     const healthStr = (failMatches.length === 0 && verifyPassed)
       ? `**ALL PASS** (${testSummary} & \`npm run verify\` — all 6 gates green).`
-      : `**ATTENTION NEEDED** (testSummary, verify: {verifyPassed ? 'PASS' : 'FAIL'}).`;
+      : `**ATTENTION NEEDED** (${testSummary}, verify: ${verifyPassed ? 'PASS' : 'FAIL'}).`;
     prog = prog.replace(/(- \*\*Last Completed\*\*: )`[^`]+`/, `$1\`${shortHash}\``);
     prog = prog.replace(/(- \*\*Health Status\*\*: ).*$/m, `$1${healthStr}`);
     fs.writeFileSync(progressPath, prog, 'utf8');
@@ -165,7 +165,7 @@ function main() {
     `- **God Modules**: ${risks.summary?.godModules ?? 0}`,
     '',
     '## 3. Git Repository State',
-    `- **Branch**: \`\${branch}\``,
+    `- **Branch**: \`${branch}\``,
     `- **HEAD Commit**: \`${headCommit}\``,
     `- **Working Tree**: ${gitClean ? '✅ Clean (0 uncommitted changes)' : `⚠️ Dirty (${dirtyFiles.split('\n').length} modified/untracked files)`}`,
     '',

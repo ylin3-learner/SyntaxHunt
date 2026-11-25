@@ -45,11 +45,13 @@ function runTargetedTests(rootDir) {
     } else if (hasJest) {
       execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["jest", ...impactedTests], { cwd: rootDir, stdio: "inherit", shell: process.platform === "win32" });
     } else {
-      execFileSync(process.execPath, ["--test", ...impactedTests], { cwd: rootDir, stdio: "inherit" });
+      execFileSync(process.execPath, ["--test", ...impactedTests], { cwd: rootDir, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
     }
     return null;
   } catch (err) {
-    return `[Targeted Tests] Failed on: ${impactedTests.join(", ")}`;
+    const out = ((err.stdout || "") + "\n" + (err.stderr || "")).trim();
+    const detail = out ? "\n" + out.split(/\r?\n/).slice(-12).join("\n") : "";
+    return `[Targeted Tests] Failed on: ${impactedTests.join(", ")}${detail}`;
   }
 }
 

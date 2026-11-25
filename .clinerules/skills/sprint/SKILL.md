@@ -67,7 +67,7 @@ pipeline:
 
   5_commit:
     - check: run `git status` to ensure no untracked scratch files, build artifacts, or temporary logs exist.
-    - stage: `git add <relevant_files>` (including updated `PROGRESS.md` and docs)
+    - stage: `git add <relevant_files> PROGRESS.md HANDOFF.md PROJECT_MAP.md .cartographer/` (must run AFTER `handoff-pack.mjs` so no `.cartographer/risks.json` dirty files remain)
     - format: |
         <type>(<scope>): <concise summary>
 
@@ -83,5 +83,4 @@ pipeline:
         ### Verification
         - <Passed gates, test counts, typecheck/lint status>
     - push: run `npm run sync-push` to safely push (auto-rebases if remote CI backup commits exist).
-        - <Passed gates, test counts, typecheck/lint status>
 ```

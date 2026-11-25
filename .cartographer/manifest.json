@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T05:03:32.923Z",
+  "generatedAt": "2026-11-25T06:41:19.905Z",
   "files": {
     ".verify-state.json": {
       "hash": "85778135381722cd",
@@ -158,16 +158,16 @@
       "size": 3747
     },
     ".harness\\scripts\\handoff-pack.mjs": {
-      "hash": "1bf99f0dab54c466",
-      "size": 8300
+      "hash": "67fbc60f7ec94e6b",
+      "size": 8301
     },
     ".harness\\scripts\\harness.mjs": {
       "hash": "304ee9082fa9188c",
       "size": 1248
     },
     ".harness\\scripts\\inject-context.mjs": {
-      "hash": "e0e58750a7104469",
-      "size": 4559
+      "hash": "531427fe7782ddcc",
+      "size": 5471
     },
     ".harness\\scripts\\mcp-server.mjs": {
       "hash": "66ced831e7e70140",
@@ -182,16 +182,16 @@
       "size": 2220
     },
     ".harness\\scripts\\test-harness.mjs": {
-      "hash": "35ba656b501e21a1",
-      "size": 3909
+      "hash": "ecf3d61f0cdf041d",
+      "size": 3958
     },
     ".harness\\scripts\\verify.mjs": {
-      "hash": "acc38550b3e31f53",
-      "size": 10573
+      "hash": "2aa05e995d2e9e71",
+      "size": 10767
     },
     "core\\adapters\\web-ts.adapter.mjs": {
-      "hash": "c941b208e847dd9b",
-      "size": 715
+      "hash": "43aaec5a62f484b7",
+      "size": 1789
     },
     "core\\application\\harness-facade.mjs": {
       "hash": "720411c18c399053",
@@ -202,20 +202,20 @@
       "size": 5153
     },
     "core\\services\\circuit-breaker.mjs": {
-      "hash": "e79c2edaafb34f47",
-      "size": 1467
+      "hash": "868cdd31334f71ad",
+      "size": 1468
     },
     "core\\services\\graph-engine.mjs": {
-      "hash": "0523770099073462",
-      "size": 5807
+      "hash": "4c63cd72e9ed64b6",
+      "size": 7310
     },
     "core\\services\\sync-engine.mjs": {
       "hash": "0f65cf9fc630d053",
       "size": 2380
     },
     "core\\__tests__\\core.test.mjs": {
-      "hash": "f68bf60511596d92",
-      "size": 4056
+      "hash": "a5168dc3734bbd3a",
+      "size": 5505
     },
     "src\\composables\\useAdminAuth.ts": {
       "hash": "002c2befdb6042a4",

@@ -11,7 +11,7 @@ let lastFailureTime = null;
 
 export function recordFailure({ maxFailures = 3, timeWindowMs, now = new Date() } = {}) {
   if (!lastFailureTime) {
-    lastFailureTime = now;
+    lastFailureTime = null;
   }
 
   const isWithinWindow =

@@ -2,6 +2,7 @@
 // Thin CLI wrapper — injects context & resolves blast-radius tests
 import fs from 'node:fs';
 import path from 'node:path';
+import { detectPeerConsumers } from '#core/services/graph-engine.mjs';
 
 const TEST_FILE_REGEX = /(?:__tests__\/.+\.(?:mjs|js|ts|tsx|jsx)$|\.(?:test|spec)\.(?:mjs|js|ts|tsx|jsx)$)/;
 
@@ -51,6 +52,11 @@ export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
     }
   }
   const impactedFiles = [...visited];
+  const forwardMap = new Map();
+  for (const [fRaw, entry] of Object.entries(filesMap)) {
+    forwardMap.set(norm(fRaw), (entry.imports || []).map(norm));
+  }
+  const syncPeers = detectPeerConsumers(forwardMap, startFiles);
 
   // Resolve impacted test files across JS/TS/React/Vue conventions
   const testFiles = allFiles.filter(f => TEST_FILE_REGEX.test(f));
@@ -67,6 +73,14 @@ export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
       if (stem && new RegExp(`(?:^|/)${stem}\\.(?:test|spec)\\.`).test(tf)) {
         matchedTests.add(tf);
       }
+      const impDir = path.dirname(imp);
+      const tfDir = path.dirname(tf);
+      if (tfDir.endsWith('__tests__')) {
+        const domainRoot = path.dirname(tfDir);
+        if (domainRoot !== '.' && (impDir === domainRoot || impDir.startsWith(domainRoot + '/'))) {
+          matchedTests.add(tf);
+        }
+      }
     }
   }
 
@@ -74,6 +88,7 @@ export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
     targetFiles: startFiles,
     impactedFiles,
     impactedTests: [...matchedTests],
+    syncPeers,
     manifest,
     risks,
   };
@@ -103,6 +118,7 @@ function main() {
       targetFiles: ctx.targetFiles,
       impactedFiles: ctx.impactedFiles,
       impactedTests: ctx.impactedTests,
+      syncPeers: ctx.syncPeers,
     }, null, 2));
     process.exit(0);
   }
@@ -119,6 +135,8 @@ function main() {
     console.log('- **Direct Imports (' + (node.imports || []).length + ')**: ' + ((node.imports || []).map(i => '`' + i + '`').join(', ') || 'None'));
     console.log('- **Blast Radius Files (' + ctx.impactedFiles.length + ')**: ' + (ctx.impactedFiles.map(i => '`' + i + '`').join(', ') || 'None'));
     console.log('- **Impacted Tests (' + ctx.impactedTests.length + ')**: ' + (ctx.impactedTests.map(t => '`' + t + '`').join(', ') || 'None'));
+    const peerStr = (ctx.syncPeers || []).map(p => '`' + p.peer + '` (via ' + p.viaHubs.map(h => '`' + h + '`').join(', ') + ')').join(', ') || 'None';
+    console.log('- **Shared-State Sync Peers (' + (ctx.syncPeers || []).length + '):** ' + peerStr);
   }
   console.log('');
 }

@@ -15,7 +15,7 @@ const checks = [
   { name: 'Pipeline: inject-context', args: ['.harness/scripts/inject-context.mjs', '.harness/scripts/sync-map.mjs'] },
   { name: 'Pipeline: extract-runtime', args: ['.harness/scripts/extract-runtime.mjs'] },
   { name: 'Pipeline: sync-map', args: ['.harness/scripts/sync-map.mjs'] },
-  { name: 'Gate: verify --targeted', args: ['.harness/scripts/verify.mjs', '--targeted', 'init.mjs'] }
+  { name: 'Gate: verify --targeted', args: ['.harness/scripts/verify.mjs', '--targeted', '--files=init.mjs'] }
 ];
 
 console.log('🧪 Running Harness Smoke & Regression Tests...\n');
@@ -30,7 +30,8 @@ for (const c of checks) {
     passed++;
   } catch (err) {
     console.error('❌ [FAIL] ' + c.name + ' (' + (err.killed ? 'TIMEOUT > 4s' : 'EXIT ' + err.status) + ')');
-    if (err.stderr) console.error(err.stderr.toString().trim());
+    const out = ((err.stdout || '') + '\n' + (err.stderr || '')).trim();
+    if (out) console.error(out);
     process.exit(1);
   }
 }

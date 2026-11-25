@@ -22,6 +22,8 @@ test('core/adapters/web-ts.adapter parses imports and symbols', () => {
       try { fn("import { a } from './b.js'; export function foo() {}", 'sample.ts'); } catch (_) {}
     }
   }
+  const vueParsed = adapter.parseWebModule('<template><div/></template><script setup lang="ts">import db from "./CloudDatabase"; export const x = 1;</script>', 'TeacherAdmin.vue');
+  assert.deepEqual(vueParsed.imports, ['./CloudDatabase']);
   assert.ok(Object.keys(adapter).length > 0);
 });
 
@@ -105,4 +107,31 @@ test('core/application/harness-facade exposes capability discovery and use cases
   assert.ok(Array.isArray(impact.impactedTests));
 
   assert.throws(() => facade.executeCapability('non_existent_tool'), /Unknown harness capability/);
+});
+
+test('core/services/graph-engine detects shared-state peer consumers and filters generic hubs', () => {
+  const forward = new Map([
+    ['TeacherAdmin.vue', ['CloudDatabase.ts', 'SharedStore.ts', 'GenericUtil.ts']],
+    ['StudentView.vue', ['CloudDatabase.ts', 'SharedStore.ts']],
+    ['ObserverView.vue', ['CloudDatabase.ts']],
+    ['SoloAdmin.vue', ['PrivateService.ts']],
+    ['Extra1.vue', ['GenericUtil.ts']],
+    ['Extra2.vue', ['GenericUtil.ts']],
+    ['Extra3.vue', ['GenericUtil.ts']],
+    ['CloudDatabase.ts', []],
+    ['SharedStore.ts', []],
+    ['PrivateService.ts', []],
+    ['GenericUtil.ts', []],
+  ]);
+
+  // GenericUtil.ts has 4 consumers (> maxHubFanIn: 3), so it is filtered out
+  const peers = graph.detectPeerConsumers(forward, ['TeacherAdmin.vue'], { maxHubFanIn: 3 });
+  assert.equal(peers.length, 2);
+  assert.equal(peers.at(0).peer, 'StudentView.vue');
+  assert.deepEqual(peers.at(0).viaHubs, ['CloudDatabase.ts', 'SharedStore.ts']);
+  assert.equal(peers.at(1).peer, 'ObserverView.vue');
+  assert.deepEqual(peers.at(1).viaHubs, ['CloudDatabase.ts']);
+
+  // Verify isolated module returns empty peers
+  assert.deepEqual(graph.detectPeerConsumers(forward, ['SoloAdmin.vue']), []);
 });
