@@ -38,4 +38,17 @@ if [ -n "$MISSING" ]; then
   exit 1
 fi
 
+# 檢查 3：若為 fix(...) 提交且未標註 [trivial]，強制確認 .harness/state/PROGRESS.md 已被同步更新沉澱教訓
+if printf "%s" "$FIRST_LINE" | grep -Eq '^fix\(' && ! printf "%s\n" "$CONTENT" | grep -Fq '[trivial]'; then
+  if ! printf "%s\n" "$CONTENT" | grep -Eq 'Gotcha( recorded|-rule)?:'; then
+    echo "❌ [Harness Gotcha Gate] fix(...) commit message must include '- Gotcha recorded: <rule>' or '[trivial]'!"
+    exit 1
+  fi
+  if ! git diff --cached --name-only | grep -Fq '.harness/state/PROGRESS.md'; then
+    echo "❌ [Harness Gotcha Gate] Bug-fix commit detected, but .harness/state/PROGRESS.md was not updated!"
+    echo "   Run 'npm run learn -- --title="..." --rule="..."' (or use 'npm run commit -- --type=fix --gotcha-rule="..."'), or add '[trivial]' to body."
+    exit 1
+  fi
+fi
+
 exit 0

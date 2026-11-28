@@ -1,0 +1,9 @@
+--- 
+description: Agentic Governance Control Plane & Virtual Memory Page Table 
+globs: ["**/*"] 
+alwaysApply: true 
+--- 
+
+## 0. Quick Harness Fix Guide
+- If `npm run verify` shows CRLF line-ending errors, file sync mismatches, or regex escape syntax errors, run `npm run harness:fix` to automatically repair.
+- The `harness:fix` script is registered in `package.json` and can be invoked anytime to normalize line endings and fix common harness hygiene issues.

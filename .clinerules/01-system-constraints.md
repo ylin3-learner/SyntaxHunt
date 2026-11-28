@@ -95,3 +95,21 @@
 ## Timeout-Safe Commit Command (Mandatory)
 - **NEVER** use `git commit -F - << 'EOF'` in background shells (causes Windows `stdin` EOF 30000ms timeouts).
 - **Mandatory Commit CLI**: Always use `npm run commit -- --type=<type> --scope=<scope> --summary="<summary>" --why="<why>" --how="<how>" --what="<what>" --verify="<verify>"`, which assembles `.gitmessage` in memory via `os.tmpdir()` and avoids `stdin` hangs.
+
+## Automated Bug-Fix Lesson Capture (`--type=fix` + `--gotcha-rule`)
+- Whenever committing a bug fix via `npm run commit -- --type=fix ...`, you **MUST** include `--gotcha-rule="<Preventive Rule>"` (and optional `--gotcha-title` / `--gotcha-cause`), which automatically records the lesson into `.harness/state/PROGRESS.md` inside the same commit (use `--trivial` only for typos/formatting).
+
+## Autonomous Git Commit & Push Pipeline (NEVER Ask User for Commit Fields)
+When the user asks to `commit` or `commit and push`, **NEVER ask the user to provide Type, Scope, Summary, Why, How, What, Verification, or Gotcha-rule**. Execute this deterministic pipeline autonomously:
+1. Run `node .harness/scripts/gather-commit-context.mjs` (or `npm run commit:context`) to collect `changedFiles`, deterministic `suggestedScope`, `suggestedType`, `verificationSummary`, and `diffPreview`.
+2. Synthesize all `.gitmessage` fields directly from the diff and conversation context:
+   - `type`: use `suggestedType` (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`).
+   - `scope`: use `suggestedScope` (mandatory lowercase identifier).
+   - `summary`: concise imperative summary (< 60 chars, never vague `"Update"`).
+   - `why` / `how` / `what`: concrete engineering rationale, structural changes, and delivered capabilities from the diff.
+   - `verify`: paste the exact `verificationSummary` returned by `gather-commit-context.mjs`.
+   - `gotcha-rule` *(mandatory when `type=fix`)*: distill a reusable preventive invariant so `safe-commit.mjs` auto-persists it into `.harness/state/PROGRESS.md`.
+3. Execute `npm run commit -- --type="<type>" --scope="<scope>" --summary="<summary>" --why="<why>" --how="<how>" --what="<what>" --verify="<verify>" [--gotcha-rule="<rule>"]` and then run `git push`.
+
+## Bilingual README Auto-Sync Rule (`sync-docs.mjs`)
+- Whenever `npm run commit:context` reports `"docSyncTriggered": true` (new `feat` or `perf` in `core/` or `.harness/`), `sync-docs.mjs` has already updated the `HARNESS:AUTO-CAPABILITIES` table in `README.md` and `README.zh-TW.md`. Also ensure any top-level feature highlights in both files stay symmetric before running `npm run commit`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-if [ "$HARNESS_POST_COMMIT_LOCK" = "1" ]; then
+if [ "$HARNESS_AMENDING" = "1" ] || [ "$HARNESS_POST_COMMIT_LOCK" = "1" ]; then
   exit 0
 fi
 
@@ -15,7 +15,7 @@ if [ -f ".harness/scripts/handoff-pack.mjs" ]; then
   DIRTY_STATE=$(git status --porcelain 2>/dev/null || true)
   if [ -n "$DIRTY_STATE" ]; then
     git add -A 2>/dev/null || true
-    HARNESS_POST_COMMIT_LOCK=1 git commit --amend --no-edit --no-verify >/dev/null 2>&1 || true
+    HARNESS_AMENDING=1 HARNESS_POST_COMMIT_LOCK=1 git commit --amend --no-edit --no-verify >/dev/null 2>&1 || true
   fi
 fi
 exit 0

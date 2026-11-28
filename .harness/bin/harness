@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+// Cross-language Meta-Harness CLI Entry Point
+// Usage: ./ .harness/bin/harness <command> [options]
+
+const { execSync } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+
+const SCRIPT_DIR = path.join(__dirname);
+const CONFIG_PATH = path.join(process.cwd(), '.harness', 'config.json');
+const DEFAULT_CONFIG = {
+  protectedDirs: ['core/'],
+  controlPlanePaths: ['.harness/', '.cursor/rules/', 'AGENTS.md', 'CLAUDE.md'],
+  ignorePaths: ['core/__tests__/', '.harness/state/', 'node_modules/', '.git/'],
+  testCommand: 'node --test core/__tests__/core.test.mjs',
+  minVerifyLines: 540,
+  tokenExpiryHours: 24
+};
+
+let config = { ...DEFAULT_CONFIG };
+try {
+  if (fs.existsSync(CONFIG_PATH)) {
+    config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+  }
+} catch (e) {
+  console.warn('[harness] Using default config, .harness/config.json not found or invalid');
+}
+
+const toPosix = (p) => String(p).replace(/\\/g, '/');
+
+function loadScript(scriptPath) {
+  if (!fs.existsSync(scriptPath)) {
+    console.error(`[harness] Error: Script not found: ${scriptPath}`);
+    process.exit(1);
+  }
+  // Dynamic import with toPosix path normalization
+  return import(toPosix(scriptPath));
+}
+
+async function runVerify(verbose) {
+  console.log('[harness] Running verification gate...');
+  try {
+    const verifyPath = path.resolve(process.cwd(), '.harness', 'scripts', 'verify.mjs');
+    const args = verbose ? ['--verbose'] : [];
+    execSync(`node ${verifyPath} ${args.join(' ')}`, { stdio: 'inherit', cwd: process.cwd() });
+  } catch (err) {
+    console.error('[harness] Verification failed:', err.message);
+    process.exit(1);
+  }
+}
+
+async function runFix() {
+  console.log('[harness] Running fix-hygiene gate...');
+  try {
+    const fixPath = path.resolve(process.cwd(), '.harness', 'scripts', 'fix-hygiene.mjs');
+    execSync(`node ${fixPath}`, { stdio: 'inherit', cwd: process.cwd() });
+  } catch (err) {
+    console.error('[harness] Fix failed:', err.message);
+    process.exit(1);
+  }
+}
+
+function runInit() {
+  console.log('[harness] Initializing harness...');
+  try {
+    // Set git hooksPath
+    execSync('git config core.hooksPath .harness/hooks', { stdio: 'inherit', cwd: process.cwd() });
+    
+    // Set executable permissions (LF normalization handled by gitattributes)
+    const harnessPath = path.join(SCRIPT_DIR, 'harness');
+    try {
+      execSync(`chmod +x "${harnessPath}"`, { stdio: 'inherit' });
+    } catch (e) {
+      // Windows may not support chmod, that's OK
+    }
+    
+    // Ensure .gitignore includes .harness/state/
+    const gitignorePath = path.join(process.cwd(), '.gitignore');
+    let gitignoreContent = '';
+    if (fs.existsSync(gitignorePath)) {
+      gitignoreContent = fs.readFileSync(gitignorePath, 'utf8');
+    }
+    if (!gitignoreContent.includes('.harness/state/')) {
+      fs.appendFileSync(gitignorePath, '\n.harness/state/');
+      console.log('[harness] Added .harness/state/ to .gitignore');
+    }
+    
+    // Ensure .harness/hooks directory exists
+    const hooksDir = path.join(process.cwd(), '.harness', 'hooks');
+    if (!fs.existsSync(hooksDir)) {
+      fs.mkdirSync(hooksDir, { recursive: true });
+    }
+    
+    console.log('[harness] Init complete.');
+  } catch (err) {
+    console.error('[harness] Init failed:', err.message);
+    process.exit(1);
+  }
+}
+
+function runRetro(goal, friction, prevention) {
+  console.log('[harness] Running retro...');
+  const retroPath = path.resolve(process.cwd(), '.harness', 'scripts', 'retro.mjs');
+  if (!fs.existsSync(retroPath)) {
+    console.error('[harness] retro.mjs not found');
+    process.exit(1);
+  }
+  execSync(`node ${retroPath} --goal "${goal}" --friction "${friction}" --prevention "${prevention}"`, { stdio: 'inherit', cwd: process.cwd() });
+}
+
+function runPush() {
+  console.log('[harness] Running push sequence...');
+  // Step 1: Verify
+  runVerify().then(() => {
+    // Step 2: Git push
+    try {
+      execSync('git push', { stdio: 'inherit', cwd: process.cwd() });
+    } catch (err) {
+      console.error('[harness] Git push failed:', err.message);
+      process.exit(1);
+    }
+    
+    // Step 3: Consume token
+    try {
+      execSync('node .harness/scripts/consume-token.mjs', { stdio: 'inherit', cwd: process.cwd() });
+    } catch (err) {
+      console.error('[harness] Token consumption failed:', err.message);
+      process.exit(1);
+    }
+    console.log('[harness] Push complete.');
+  }).catch(err => {
+    console.error('[harness] Verify failed, aborting push:', err.message);
+    process.exit(1);
+  });
+}
+
+// --- CLI Main ---
+const args = process.argv.slice(2);
+const command = args[0];
+
+async function main() {
+  switch (command) {
+    case 'init':
+      runInit();
+      break;
+    case 'verify':
+      const verbose = args.includes('--verbose');
+      await runVerify(verbose);
+      break;
+    case 'fix':
+      await runFix();
+      break;
+    case 'retro':
+      const goal = args.find(a => a.startsWith('--goal='))?.split('--goal=')[1] || '';
+      const friction = args.find(a => a.startsWith('--friction='))?.split('--friction=')[1] || '';
+      const prevention = args.find(a => a.startsWith('--prevention='))?.split('--prevention=')[1] || '';
+      runRetro(goal, friction, prevention);
+      break;
+    case 'push':
+      await runPush();
+      break;
+    default:
+      console.error('[harness] Unknown command. Available: init, verify, fix, retro, push');
+      process.exit(1);
+  }
+}
+
+main().catch(err => {
+  console.error('[harness] Fatal error:', err);
+  process.exit(1);
+});

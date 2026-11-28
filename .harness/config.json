@@ -1,0 +1,8 @@
+{
+  "protectedDirs": ["core/"],
+  "controlPlanePaths": [".harness/", ".cursor/rules/", "AGENTS.md", "CLAUDE.md"],
+  "ignorePaths": ["core/__tests__/", ".harness/state/", "node_modules/", ".git/"],
+  "testCommand": "node --test core/__tests__/core.test.mjs",
+  "minVerifyLines": 540,
+  "tokenExpiryHours": 24
+}

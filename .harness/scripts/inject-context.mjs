@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { detectPeerConsumers } from '#core/services/graph-engine.mjs';
 import { appendTraceSpan } from './trace-logger.mjs';
+import { noiseFactor } from '#core/domain/pure-functions.mjs';
+import { shallowMergeBase, filterNoiseWeights } from '#core/lib/env-profile.mjs';
 
 const TEST_FILE_REGEX = /(?:__tests__\/.+\.(?:mjs|js|ts|tsx|jsx)$|\.(?:test|spec)\.(?:mjs|js|ts|tsx|jsx)$)/;
 
@@ -85,6 +87,34 @@ export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
     }
   }
 
+  const dirWeights = {};
+  for (const [fRaw, entry] of Object.entries(filesMap)) {
+    const f = norm(fRaw);
+    if (impactedFiles.includes(f)) {
+      dirWeights[f] = noiseFactor(f);
+    }
+  }
+  const envProfilePath = path.join(root, '.cartographer', 'env-profile.json');
+  let envProfile = {};
+  if (fs.existsSync(envProfilePath)) {
+    try { envProfile = JSON.parse(fs.readFileSync(envProfilePath, 'utf8')); } catch (_) {}
+  }
+  // Filter noise directories before merging
+  const filteredDirWeights = filterNoiseWeights(dirWeights, [
+    'templates/', 'node_modules/', '.cartographer/', 'dist/'
+  ]);
+  // Shallow merge: only add new keys, never overwrite existing directoryWeights
+  envProfile.directoryWeights = shallowMergeBase(
+    envProfile.directoryWeights || {},
+    filteredDirWeights,
+    ['templates/', 'node_modules/', '.cartographer/', 'dist/'],
+    envProfile.updatedAt ? new Date(envProfile.updatedAt) : undefined
+  );
+  envProfile.updatedAt = new Date().toISOString();
+  fs.mkdirSync(path.dirname(envProfilePath), { recursive: true });
+  fs.writeFileSync(envProfilePath, JSON.stringify(envProfile, null, 2) + '\n', 'utf8');
+  // --- DO NOT write to RULES.json; verify.mjs intercepts schema pollution ---
+
   return {
     targetFiles: startFiles,
     impactedFiles,
@@ -92,6 +122,7 @@ export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
     syncPeers,
     manifest,
     risks,
+    directoryWeights: dirWeights
   };
 }
 

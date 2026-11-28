@@ -1,0 +1,37 @@
+#!/usr/bin/env sh
+if [ "$1" = "reset" ]; then
+  REMOTE_CONTAINS=$(command git branch -r --contains HEAD 2>/dev/null || true)
+  if [ -n "$REMOTE_CONTAINS" ]; then
+    echo "❌ [Harness Git Guard] Blocked 'git reset' on a commit already pushed to remote ($REMOTE_CONTAINS) to prevent branch divergence!" >&2
+    exit 1
+  fi
+fi
+
+# Deterministic Git Guard — Physically blocks destructive reset/checkout/clean by AI agents
+
+REAL_GIT=""
+IFS=:
+for DIR in $PATH; do
+  case "$DIR" in
+    */.harness/bin) continue ;;
+  esac
+  if [ -x "$DIR/git" ]; then
+    REAL_GIT="$DIR/git"
+    break
+  fi
+done
+[ -z "$REAL_GIT" ] && REAL_GIT="git.exe"
+
+if [ "$HARNESS_ALLOW_DESTRUCTIVE_GIT" != "1" ]; then
+  ARGS_STR=" $* "
+  case "$ARGS_STR" in
+    *" reset "*" --hard"*|*" checkout "*" -- ."*|*" checkout ."*|*" restore "*" --worktree"*|*" clean "*" -f"*|*" clean "*" -fd"*|*" clean "*" -df"*)
+      echo "❌ [Harness Git Guard] Blocked destructive command: git $*"
+      echo "   Uncommitted work is protected. Use 'git reset --soft HEAD~1' or 'git restore --staged <file>' instead."
+      echo "   (Humans can override with: HARNESS_ALLOW_DESTRUCTIVE_GIT=1 git $*)"
+      exit 1
+      ;;
+  esac
+fi
+
+exec "$REAL_GIT" "$@"

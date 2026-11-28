@@ -91,6 +91,8 @@ export function detectCircularModules(forward) {
 
     const deps = forward.get(node) || [];
     for (const dep of deps) {
+      // Skip self-references: a module importing itself is not a real cycle
+      if (dep === node) continue;
       if (!visited.has(dep)) {
         dfs(dep, path);
       } else if (inStack.has(dep)) {

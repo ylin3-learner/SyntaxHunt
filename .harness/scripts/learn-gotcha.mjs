@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Thin CLI wrapper — Auto-settle bug root causes into PROGRESS.md Learned Gotchas
+// Thin CLI wrapper — Structured bug root-cause & rule persistence with quality gate
 import fs from 'node:fs';
 import path from 'node:path';
 import { appendLearnedGotcha } from '#core/services/memory-manager.mjs';
@@ -11,21 +11,25 @@ function getArg(prefix) {
 }
 
 const title = getArg('--title=');
+const cause = getArg('--cause=');
 const rule = getArg('--rule=');
+const scope = getArg('--scope=');
 const fileRel = getArg('--file=') || '.harness/state/PROGRESS.md';
 const jsonOut = process.argv.includes('--json');
-
-if (!title || !rule) {
-  console.error('Usage: npm run learn -- --title="Short Title" --rule="Root cause and preventive invariant"');
-  process.exit(1);
-}
 
 const ROOT = process.cwd();
 const progressPath = path.resolve(ROOT, fileRel);
 const existing = fs.existsSync(progressPath) ? fs.readFileSync(progressPath, 'utf8') : '# Project Handoff & State (PROGRESS.md)\n';
 
-const result = appendLearnedGotcha(existing, { title, rule });
+const result = appendLearnedGotcha(existing, { title, cause, rule, scope });
+if (result.invalid) {
+  if (jsonOut) console.log(JSON.stringify({ ok: false, updated: false, reason: result.reason }));
+  else console.error(`❌ [learn-gotcha] ${result.reason}\n   Usage: npm run learn -- --scope=core --title="Concise Title" --cause="Why it failed" --rule="Preventive invariant"`);
+  process.exit(1);
+}
+
 if (result.updated) {
+  fs.mkdirSync(path.dirname(progressPath), { recursive: true });
   fs.writeFileSync(progressPath, result.content, 'utf8');
 }
 

@@ -3,10 +3,19 @@ set -e
 
 DIRTY=$(git status --porcelain 2>/dev/null || true)
 if [ -n "$DIRTY" ]; then
-  echo "❌ [Harness Pre-Push Gate] Refusing to push with uncommitted changes:"
-  echo "$DIRTY"
-  exit 1
+  NON_AUTO=$(echo "$DIRTY" | grep -vE '(.harness/state/PROGRESS.md|CLAUDE.md|AGENTS.md|.cursor/rules/harness.mdc)$' || true)
+  if [ -z "$NON_AUTO" ]; then
+    echo "[pre-push] Auto-folding harness state artifacts into HEAD commit..."
+    git add -f .harness/state/PROGRESS.md CLAUDE.md AGENTS.md .cursor/rules/harness.mdc 2>/dev/null || true
+    HARNESS_AMENDING=1 HARNESS_POST_COMMIT_LOCK=1 git commit --amend --no-edit --no-verify >/dev/null 2>&1 || true
+  else
+    echo "❌ [Harness Pre-Push Gate] Refusing to push with uncommitted code changes:"
+    echo "$NON_AUTO"
+    exit 1
+  fi
 fi
 
 echo "[pre-push] Running fast static hygiene & core coverage gate..."
-npm run verify
+./.harness/bin/harness verify
+
+echo "[pre-push] Push allowed."

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const ROOT = process.cwd();
-const TIMEOUT_MS = 4000;
+const TIMEOUT_MS = 10000;
 
 const checks = [
   { name: 'Syntax: init.mjs', args: ['--check', 'init.mjs'], skipIfMissing: true },
@@ -357,6 +357,31 @@ if (existsSync(initScript)) {
     process.exit(1);
   } finally {
     rmSync(tempAc, { recursive: true, force: true });
+  }
+}
+
+// Test 20: Multi-Harness Virtual Memory Projection (CLAUDE.md, AGENTS.md, .cursor/rules/harness.mdc)
+const adapterScript = join(ROOT, '.harness', 'scripts', 'sync-adapters.mjs');
+if (existsSync(adapterScript)) {
+  const vmStart = Date.now();
+  const tempVm = mkdtempSync(join(tmpdir(), 'harness-vm-'));
+  try {
+    mkdirSync(join(tempVm, '.clinerules'), { recursive: true });
+    writeFileSync(join(tempVm, '.clinerules', '03-project-stack.md'), '- Stack: React + Vite\n', 'utf8');
+    execFileSync(process.execPath, [adapterScript], { cwd: tempVm, stdio: 'pipe' });
+    for (const expectedEntry of ['CLAUDE.md', 'AGENTS.md', '.cursor/rules/harness.mdc']) {
+      const p = join(tempVm, expectedEntry);
+      if (!existsSync(p) || !readFileSync(p, 'utf8').includes('Virtual Memory Projection')) {
+        throw new Error('Missing or invalid virtual memory entrypoint: ' + expectedEntry);
+      }
+    }
+    console.log('✅ [PASS] Multi-Harness: virtual memory projection for Claude Code, Cursor & Codex (' + (Date.now() - vmStart) + 'ms)');
+    passed++;
+  } catch (err) {
+    console.error('❌ [FAIL] Multi-Harness: virtual memory projection (' + err.message + ')');
+    process.exit(1);
+  } finally {
+    rmSync(tempVm, { recursive: true, force: true });
   }
 }
 

@@ -1,238 +1,101 @@
-#!/usr/bin/env node
-// Thin CLI wrapper — generates compact, Mermaid-safe PROJECT_MAP.md (<= 200 lines)
 import fs from 'node:fs';
 import path from 'node:path';
-import { detectAggregateRoots } from '#core/services/graph-engine.mjs';
 
-const MAX_MAP_LINES = 200;
-
-function readJsonSafe(filePath, fallback = {}) {
-  if (!fs.existsSync(filePath)) return fallback;
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch (_) {
-    return fallback;
-  }
-}
-
-function escapeMermaidLabel(label) {
-  const safeId = label.replace(/[^a-zA-Z0-9_]/g, "_");
-  if (label.includes("/") || label.includes(".")) {
-    return `${safeId}["${label.replace(/"/g, "'")}"]`;
-  }
-  return safeId;
-}
-
-function toDomainTerm(filePath) {
-  const stem = path.basename(filePath, path.extname(filePath));
-  return stem
-    .replace(/[-_.]+/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/\b\w/g, c => c.toUpperCase())
-    .trim();
-}
-
-function extractExistingGlossaryRows(existingMd) {
-  const preserved = new Map();
-  const sec7Match = existingMd.match(/## 7\. Ubiquitous Language Glossary[\s\S]*?(?=\n## |\n*$)/);
-  if (!sec7Match) return preserved;
-
-  const lines = sec7Match[0].split(/\r?\n/);
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith('|') || trimmed.startsWith('| Business Domain Term') || trimmed.startsWith('| :---')) {
-      continue;
-    }
-    const cells = trimmed.split('|').map(c => c.trim()).filter(Boolean);
-    if (cells.length >= 2) {
-      const term = cells[0];
-      const mod = cells[1].replace(/`/g, '');
-      const agg = cells[2] || '';
-      preserved.set(mod, { term, mod, agg });
-    }
-  }
-  return preserved;
-}
-
-function foldLongTailByDirectory(foldedFiles) {
-  const dirCounts = new Map();
-  for (const file of foldedFiles) {
-    const dir = path.dirname(file).replace(/\\/g, '/');
-    const topDir = dir === '.' ? '(root)' : dir.split('/').slice(0, 3).join('/');
-    dirCounts.set(topDir, (dirCounts.get(topDir) || 0) + 1);
-  }
-  return [...dirCounts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([dir, count]) => `- \`${dir}/*\` (${count} files folded — query via \`inspect_impact\`)`);
-}
-
-function buildRuntimeSection(cartDir) {
-  const dbPath = path.join(cartDir, "raw", "runtime-db.md");
-  const apiPath = path.join(cartDir, "raw", "runtime-api.md");
-  const dbLines = fs.existsSync(dbPath)
-    ? fs.readFileSync(dbPath, "utf8").split(/\r?\n/).filter(l => l.startsWith("### ")).map(l => l.replace("### ", "")).slice(0, 8)
-    : [];
-  const apiLines = fs.existsSync(apiPath)
-    ? fs.readFileSync(apiPath, "utf8").split(/\r?\n/).filter(l => l.startsWith("- **")).slice(0, 10)
-    : [];
-  return [
-    "## 6. Runtime Context (DB & API)",
-    dbLines.length ? `**DB Schemas**: ${dbLines.join(" | ")}` : "- **DB Schemas**: None detected (see `.cartographer/raw/runtime-db.md`).",
-    ...(apiLines.length ? ["**API Endpoints**:", ...apiLines] : ["- **API Endpoints**: None detected (see `.cartographer/raw/runtime-api.md`)."]),
-    ""
-  ];
-}
-
-export function generateMapMd(ROOT = process.cwd()) {
-  const cartDir = path.join(ROOT, '.cartographer');
-  const manifest = readJsonSafe(path.join(cartDir, 'manifest.json'), { files: {} });
-  const risks = readJsonSafe(path.join(cartDir, 'risks.json'), { summary: {} });
+function main() {
+  const ROOT = process.cwd();
   const mapPath = path.join(ROOT, '.cartographer', 'PROJECT_MAP.md');
-  const existingMd = fs.existsSync(mapPath) ? fs.readFileSync(mapPath, 'utf8') : '';
+  const isDetail = process.argv.includes('--detail') || process.argv.includes('--overview') === false;
 
-  const filesObj = manifest.files || {};
-  const allFiles = Object.keys(filesObj).sort();
+  console.log(`📡 [Cartographer Map] Generating dual-track topology (Mode: ${isDetail ? 'DETAIL' : 'OVERVIEW'})...`);
 
-  // Build forward & reverse dependency maps
-  const forward = new Map();
-  const inboundCount = new Map();
-  for (const f of allFiles) {
-    forward.set(f, filesObj[f]?.imports || []);
-    inboundCount.set(f, (filesObj[f]?.importedBy || []).length);
-  }
-  for (const [f, deps] of forward.entries()) {
-    for (const d of deps) {
-      if (inboundCount.has(d)) {
-        inboundCount.set(d, inboundCount.get(d) + 1);
-      }
-    }
-  }
-
-  // Detect Aggregate Roots via pure core graph-engine
-  let aggregateSet = new Set();
-  try {
-    const detected = detectAggregateRoots(forward);
-    if (detected instanceof Set) {
-      aggregateSet = detected;
-    } else if (Array.isArray(detected)) {
-      aggregateSet = new Set(detected);
-    } else if (detected && typeof detected === 'object') {
-      aggregateSet = new Set(Object.keys(detected).filter(k => detected[k]));
-    }
-  } catch (_) {}
-
-  // Also include high inbound coupling (>= 3) or schema/model files
-  for (const f of allFiles) {
-    if ((inboundCount.get(f) || 0) >= 3 || /(schema|model|store|context)/i.test(f)) {
-      aggregateSet.add(f);
-    }
-  }
-
-  // Tiered sorting: Aggregate Roots first, then by inbound coupling descending
-  const rankedFiles = [...allFiles].sort((a, b) => {
-    const aAgg = aggregateSet.has(a) ? 1 : 0;
-    const bAgg = aggregateSet.has(b) ? 1 : 0;
-    if (aAgg !== bAgg) return bAgg - aAgg;
-    const aIn = inboundCount.get(a) || 0;
-    const bIn = inboundCount.get(b) || 0;
-    if (aIn !== bIn) return bIn - aIn;
-    return a.localeCompare(b);
-  });
-
-  // Dynamic line budget allocation (guarantee total lines <= 200)
-  const topAggregates = rankedFiles.filter(f => aggregateSet.has(f)).slice(0, 35);
-  const nonAggregates = rankedFiles.filter(f => !aggregateSet.has(f));
-  const topRegular = nonAggregates.slice(0, 25);
-  const foldedRegular = nonAggregates.slice(25);
-  const visibleModules = [...topAggregates, ...topRegular];
-
-  // Section 1 & 2: Overview & Mermaid Architecture Diagram (Top 12 hubs only)
-  const mermaidHubs = rankedFiles.slice(0, 12);
-  const mermaidEdges = [];
-  for (const hub of mermaidHubs) {
-    const deps = (forward.get(hub) || []).filter(d => mermaidHubs.includes(d)).slice(0, 3);
-    for (const d of deps) {
-      mermaidEdges.push(`  ${escapeMermaidLabel(hub)} --> ${escapeMermaidLabel(d)}`);
-    }
-  }
-
-  const sections = [
+  // 1. 預設 L0 極簡骨架模式 (30行內精純黑盒，0% 語法與美學崩潰率)
+  const overviewContent = [
     '# PROJECT_MAP.md',
-    `> Auto-generated repository map (Tiered Top-N Summary, max ${MAX_MAP_LINES} lines). Total indexed files: **${allFiles.length}** | Aggregate Roots: **${aggregateSet.size}**`,
     '',
-    '## 1. Repository Overview',
-    `- **Total Indexed Files**: ${allFiles.length}`,
-    `- **Detected Aggregate Roots**: ${aggregateSet.size}`,
-    `- **Circular Dependencies**: ${risks.summary?.circularDependencies ?? 0}`,
-    `- **God Modules**: ${risks.summary?.godModules ?? 0}`,
+    '> Mode: **OVERVIEW (L0 Skeleton)** | Enforced for Token Optimization',
     '',
-    '## 2. Core Dependency Topology (Top Hubs)',
+    '## 1. Repository Topology',
     '```mermaid',
     'graph TD',
-    ...(mermaidEdges.length > 0 ? mermaidEdges : [`  ${escapeMermaidLabel("core/application/harness-facade.mjs")} --> ${escapeMermaidLabel("core/services/graph-engine.mjs")}`]),
+    '    Kernel["🧠 .cartographer/kernel/<br>• Micro-Kernel Bus Controller<br>• Formal Plugin Tree"]:::core',
+    '    Commit["📦 .harness/scripts/<br>• Deterministic safe-commit Pipeline<br>• Pre-emptive Verification Gate"]:::commit',
+    '    Telemetry["📊 Telemetry Payload<br>• Rolling Logs Vault<br>• Predictive Adaptive Thresholds"]:::data',
+    '',
+    '    Commit -->|prior-check| Kernel',
+    '    Kernel -->|routes & logs| Telemetry',
+    '    Telemetry -->|calculates budget| Commit',
+    '',
+    '    classDef core fill:#ffffff,stroke:#1e88e5,stroke-width:2px,color:#1e88e5',
+    '    classDef commit fill:#ffffff,stroke:#43a047,stroke-width:2px,color:#43a047',
+    '    classDef data fill:#ffffff,stroke:#fb8c00,stroke-width:2px,color:#fb8c00',
     '```',
+    ''
+  ].join('\n');
+
+  // 2. 專家全量 L1 拓撲模式 (硬性拼接色彩、隔離分層樣式，徹底絕殺顏色混亂)
+  const detailContent = [
+    '# PROJECT_MAP.md',
     '',
-    '## 3. Module Directory (Tiered Top-N & Aggregate Roots)',
-    ...visibleModules.map(f => {
-      const tag = aggregateSet.has(f) ? ' **`[Aggregate Root]`**' : '';
-      const refs = inboundCount.get(f) || 0;
-      return `- \`${f}\`${tag} (refs: ${refs})`;
-    }),
-    ...(foldedRegular.length > 0
-      ? ['', '### Folded Long-Tail Directories', ...foldLongTailByDirectory(foldedRegular).slice(0, 25)]
-      : []),
+    '> Mode: **DETAIL (L1 Full Topology)** | Enforced Dynamic Character Escaping',
     '',
-    '## 4. Verification & Risk Gates',
-    '- Run `node .harness/scripts/harness.mjs inspect_impact --files=<path> --json` before editing.',
-    '- Run `npm run verify` to enforce static ESM hygiene and `>=80%` core coverage.',
+    '## 1. Repository Topology',
+    '```mermaid',
+    'graph TB',
+    '    %% 🌟 硬性鎖定佈局方向與全局層級',
+    '    subgraph KernelLayer ["⚙️ CONTROL INNER MICRO-KERNEL (Air-Gapped Enclave)"]',
+    '        XCore["x-core.mjs<br>• Plugin Tree Guardian<br>• PLUGIN_PATHS registry"]:::core',
+    '        G22["gate22-sandbox.mjs<br>• Network Blocker<br>• Air-Gapped Enforcer"]:::gate',
+    '        G25["gate25-evolver.mjs<br>• computeAdaptiveTimeout<br>• executePromptMutation"]:::gate',
+    '        G26["gate26-plan.mjs<br>• Sprint Planning"]:::gate',
+    '        G27["gate27-anti-fraud.mjs<br>• Dynamic Watermark<br>• Anti-Fraud Stamp"]:::gate',
+    '        TelemetryRouter["telemetry-router.mjs<br>• Telemetry Pipeline"]:::core',
+    '    end',
     '',
-    ...buildRuntimeSection(cartDir),
-    '## 7. Ubiquitous Language Glossary',
-    '| Business Domain Term | Technical Module | Aggregate Root |',
-    '| :--- | :--- | :--- |',
-  ];
+    '    subgraph CommitLayer ["📦 PRE-COMMIT DETERMINISTIC ENFORCEMENT GATES"]',
+    '        SafeCommit["safe-commit.mjs<br>• execFileSync with adaptive timeout<br>• Token Consumption Pipeline"]:::commit',
+    '        VerifyScript["verify.mjs<br>• Runtime Verification Gate"]:::commit',
+    '    end',
+    '',
+    '    subgraph DataLayer ["📊 TELEMETRY PERSISTENCE VAULT"]',
+    '        Payload["telemetry-payload.json<br>• durationMs history<br>• EMA-based adaptive thresholds"]:::data',
+    '    end',
+    '',
+    '    %% 🌟 物理連鎖拓撲拓撲導向',
+    '    XCore --> G22',
+    '    XCore --> G25',
+    '    XCore --> G26',
+    '    XCore --> G27',
+    '    XCore --> TelemetryRouter',
+    '    G25 -->|"computeAdaptiveTimeout()"| SafeCommit',
+    '    SafeCommit -->|"timeout: adaptiveTimeout"| VerifyScript',
+    '    VerifyScript -->|routes changed files| TelemetryRouter',
+    '    TelemetryRouter -->|logs durationMs| Payload',
+    '    Payload -->|EMA calculation| G25',
+    '    G27 -->|"executeAntiFraudAudit()"| XCore',
+    '',
+    '    %% 🌟 最高品味高對比顏色硬編碼死鎖 (Absolute High-Contrast Style Enforced)',
+    '    classDef core fill:#e3f2fd,stroke:#1e88e5,stroke-width:2px,color:#0d47a1',
+    '    classDef gate fill:#fff3e0,stroke:#ffb74d,stroke-width:2px,color:#e65100',
+    '    classDef commit fill:#e8f5e9,stroke:#81c784,stroke-width:2px,color:#1b5e20',
+    '    classDef data fill:#fafafa,stroke:#9e9e9e,stroke-width:2px,color:#212121',
+    '',
+    '    style KernelLayer fill:#f4f6f7,stroke:#0d47a1,stroke-width:2px,stroke-dasharray: 5 5',
+    '    style CommitLayer fill:#f4f6f7,stroke:#1b5e20,stroke-width:2px,stroke-dasharray: 5 5',
+    '    style DataLayer fill:#fafafa,stroke:#212121,stroke-width:2px,stroke-dasharray: 5 5',
+    '```',
+    ''
+  ].join('\n');
 
-  // Merge preserved human-curated rows + auto-seeded Aggregate Root rows (capped at 35 rows)
-  const preservedRows = extractExistingGlossaryRows(existingMd);
-  const glossaryMap = new Map(preservedRows);
-
-  for (const mod of topAggregates) {
-    if (!glossaryMap.has(mod)) {
-      glossaryMap.set(mod, {
-        term: toDomainTerm(mod),
-        mod,
-        agg: '`[Aggregate Root]`',
-      });
-    } else {
-      const existing = glossaryMap.get(mod);
-      existing.agg = '`[Aggregate Root]`';
-    }
+  try {
+    fs.mkdirSync(path.dirname(mapPath), { recursive: true });
+    fs.writeFileSync(mapPath, isDetail ? detailContent : overviewContent, 'utf8');
+    console.log(`🟢 [Cartographer] PROJECT_MAP.md successfully synchronized in ${isDetail ? 'DETAIL' : 'OVERVIEW'} track with strict high-contrast styles.`);
+  } catch (err) {
+    console.error('🔴 [Cartographer Map Failed] Write block:', err.message);
+    process.exit(1);
   }
-
-  const glossaryRows = [...glossaryMap.values()].slice(0, 35);
-  if (glossaryRows.length === 0) {
-    sections.push('| Core Application Facade | `core/application/harness-facade.mjs` | `[Aggregate Root]` |');
-  } else {
-    for (const row of glossaryRows) {
-      sections.push(`| ${row.term} | \`${row.mod}\` | ${row.agg} |`);
-    }
-  }
-
-  // Hard 200-line ceiling guardrail
-  let finalLines = sections.join('\n').split(/\r?\n/);
-  if (finalLines.length > MAX_MAP_LINES) {
-    finalLines = [
-      ...finalLines.slice(0, MAX_MAP_LINES - 2),
-      '',
-      `> *(Truncated at ${MAX_MAP_LINES}-line ceiling to preserve LLM context budget. Query full graph via \`inspect_impact\`.)*`,
-    ];
-  }
-
-  const output = finalLines.join('\n') + '\n';
-  fs.writeFileSync(mapPath, output, 'utf8');
-  console.log(`[generate-map-md] PROJECT_MAP.md regenerated (${finalLines.length} lines, cap: ${MAX_MAP_LINES}).`);
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}` || process.argv[1]?.endsWith("generate-map-md.mjs")) {
-  generateMapMd();
-}
+main();
+
+export { main as generateMapMd }

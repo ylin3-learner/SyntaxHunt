@@ -2,7 +2,7 @@
 set -e
 
 echo "[pre-commit] Running fast targeted verification & static hygiene gates..."
-node .harness/scripts/verify.mjs --targeted
+./.harness/bin/harness verify --targeted
 
 if [ -f ".harness/scripts/sync-map.mjs" ]; then
   node .harness/scripts/sync-map.mjs >/dev/null
