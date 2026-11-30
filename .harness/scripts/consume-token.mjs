@@ -27,3 +27,4 @@ async function syncProgressMdBaseline() {
     return false;
   }
 }
+try { const p = '.harness/state/.plan-approved.json'; if (fs.existsSync(p)) fs.unlinkSync(p); } catch (_) {}

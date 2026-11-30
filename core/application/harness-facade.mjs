@@ -2,24 +2,15 @@
  * Harness Application Facade & Capability Discovery Contract
  *
  * Unifies use-case orchestration across MCP (JSON-RPC 2.0) and CLI (--json) adapters.
- * Zero external dependencies.
+ * Zero external dependencies.  I/O for RULES.json is handled by .harness/scripts/,
+ * never directly by core/ modules.
  *
  * @module core/application/harness-facade
  */
-import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { getBlastRadius, resolveImpactedTests } from '#core/services/graph-engine.mjs';
 import { checkState } from '#core/services/circuit-breaker.mjs';
-
-function readJsonSafe(filePath, fallback = {}) {
-  if (!fs.existsSync(filePath)) return fallback;
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch (_) {
-    return fallback;
-  }
-}
 
 /**
  * Single Source of Truth JSON Schema for all Harness capabilities.
@@ -202,6 +193,21 @@ export function executeCapability(toolName, args = {}, rootDir = process.cwd()) 
       const script = path.join(rootDir, '.harness', 'scripts', 'learn-gotcha.mjs');
       const out = execFileSync(process.execPath, [script, '--json', `--title=${args.title || ''}`, `--rule=${args.rule || ''}`], { cwd: rootDir, encoding: 'utf8' });
       return JSON.parse(out);
+    }
+    case 'audit_plan': {
+      const { planMarkdown, rulesConfig } = args;
+      // rulesConfig already pre-loaded by .harness/scripts/ caller (mcp-server.mjs)
+      // Never read RULES.json directly in core/ - see dependency inversion principle
+      if (!rulesConfig) {
+        return { ok: false, violations: ['[Audit Plan] rulesConfig not provided'], score: 0 };
+      }
+      const { ok, violations, score } = auditPlanContent(planMarkdown, rulesConfig);
+      return {
+        ok,
+        violations,
+        score,
+        message: ok ? '✅ Plan passes all harness rules.' : String.raw`⚠️ ${violations.length} violation(s) found.`
+      };
     }
     case 'get_ground_truth_status':
       return getGroundTruthStatus({ rootDir });

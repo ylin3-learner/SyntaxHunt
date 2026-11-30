@@ -40,3 +40,9 @@ if (jsonOut) {
 } else {
   console.log(`${result.updated ? '✅' : 'ℹ️'} [learn-gotcha] ${result.reason}`);
 }
+
+
+try {
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, ['.harness/scripts/friction-immunity.mjs', '--resolve'], { stdio: 'inherit' });
+} catch (_) {}

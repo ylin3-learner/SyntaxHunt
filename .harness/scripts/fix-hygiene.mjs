@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { normalizeLineEndings } from '#core/lib/lf-normalize.mjs';
 import { getUtcTimestamp } from '#core/lib/timestamp.mjs';
 
@@ -99,7 +100,63 @@ function validateAndSync() {
     const hash = crypto.createHash('sha256').update(fs.readFileSync(planPath, 'utf8')).digest('hex');
     fs.writeFileSync(tokenPath, hash + '\n', 'utf8');
   }
+
+  // 🛡️ 防止 PROGRESS.md Last Completed hash 與 HEAD 脫節（harness:sync 事後自動 bump 殘留）
+  checkProgressMdHashDrift(rootDir);
+
   console.log('✅ [Universal Invariant] 跨平台自適應清洗與模板雙向同步大獲全勝。');
+}
+
+/**
+ * 偵測 PROGRESS.md Last Completed hash 與目前 HEAD 是否脫節。
+ * 若脫節，自動 staged + commit PROGRESS.md，避免文檔殘留未 commit。
+ * 透過 HARNESS_SYNC_AUTO_COMMIT=1 環境變數防止遞迴觸發。
+ */
+function checkProgressMdHashDrift(rootDir) {
+  if (process.env.HARNESS_SYNC_AUTO_COMMIT === '1') return;
+
+  const progressPath = path.join(rootDir, '.harness', 'state', 'PROGRESS.md');
+  if (!fs.existsSync(progressPath)) return;
+
+  const content = fs.readFileSync(progressPath, 'utf8');
+  const match = content.match(/\*\*Last Completed\*\*: `([a-f0-9]+)`/);
+  if (!match) return;
+
+  const recordedHash = match[1];
+  let headHash;
+  try {
+    headHash = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch (_) {
+    return;
+  }
+
+  if (recordedHash === headHash) return;
+
+  process.stdout.write(`\n⚠️ [PROGRESS.md Hash Drift] Last Completed (${recordedHash.slice(0, 7)}) != HEAD (${headHash.slice(0, 7)}).\n`);
+  process.stdout.write('   Auto-staging and committing PROGRESS.md to close the drift...\n');
+
+  try {
+    // 實際將 PROGRESS.md 中的 Last Completed hash 更新為目前 HEAD
+    const updated = content.replace(
+      /\*\*Last Completed\*\*: `[a-f0-9]+`/,
+      `**Last Completed**: \`${headHash}\``
+    );
+    if (updated !== content) {
+      fs.writeFileSync(progressPath, updated, 'utf8');
+    }
+    execFileSync('git', ['add', '-f', path.join('.harness', 'state', 'PROGRESS.md')], { cwd: rootDir, stdio: 'pipe' });
+    const env = { ...process.env, HARNESS_SYNC_AUTO_COMMIT: '1' };
+    execFileSync(process.execPath, [path.join(rootDir, '.harness', 'scripts', 'safe-commit.mjs')], {
+      cwd: rootDir,
+      stdio: 'inherit',
+      env,
+    });
+    process.stdout.write('   ✅ PROGRESS.md hash drift committed.\n');
+    process.stdout.write('   💡 Please run `git push` to sync to remote.\n\n');
+  } catch (err) {
+    process.stdout.write(`   ❌ Failed to auto-commit PROGRESS.md: ${err.message}\n`);
+    process.stdout.write('   💡 Run manually: git add -f .harness/state/PROGRESS.md && npm run commit && git push\n\n');
+  }
 }
 
 console.log('🛠️  啟動跨專案萬能自癒修復工具...');

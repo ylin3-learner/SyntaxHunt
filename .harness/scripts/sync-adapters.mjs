@@ -45,7 +45,7 @@ export function syncAgentAdapters(rootDir = process.cwd()) {
     '<!-- Physical Source of Truth: .clinerules/, .harness/state/PROGRESS.md, .cartographer/PROJECT_MAP.md -->',
     '# Agentic Governance Control Plane (Virtual Memory Projection)',
     '',
-    'This repository is governed by **agent-harness-kit-web** (Zero-Dependency Meta-Harness).',
+    'This repository is governed by **agentic-governance-harness** (Zero-Dependency Meta-Harness).',
     'Use **Progressive Disclosure**: inspect the L0 index below and load full pages only on demand:',
     '',
     '## 0. Human-Harness Interaction Contract (Mandatory Affordance Rule)',

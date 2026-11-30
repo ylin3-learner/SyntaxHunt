@@ -103,3 +103,152 @@ export function calcJaccardSimilarity(importsA, importsB) {
   return intersection.size / union.size
 }
 
+export function auditPlanContent(planMarkdown, rulesConfig, profileConfig) {
+  const violations = [];
+  const text = String(planMarkdown || '');
+  const lines = text.split('\n');
+
+  // Rule A: Check core/ context for forbidden I/O modules
+  let inCoreContext = false;
+  const forbiddenIo = ['fs', 'child_process', 'os', 'net', 'http'];
+  for (const line of lines) {
+    if (line.includes('core/')) inCoreContext = true;
+    if (line.startsWith('## ') && !line.includes('core/')) inCoreContext = false;
+    if (inCoreContext && line.includes('import')) {
+      for (const mod of forbiddenIo) {
+        if (
+          line.includes("'" + mod + "'") ||
+          line.includes('"' + mod + '"') ||
+          line.includes("'node:" + mod + "'") ||
+          line.includes('"node:' + mod + '"')
+        ) {
+          violations.push('Rule A: Forbidden I/O "' + mod + '" in core/ path');
+        }
+      }
+    }
+  }
+
+  // Rule B: Dry-run syntax check on JS code blocks
+  const fence = '```';
+  const blocks = text.split(fence);
+  for (let i = 1; i < blocks.length; i += 2) {
+    const block = blocks[i];
+    if (block.startsWith('js\n') || block.startsWith('javascript\n')) {
+      const code = block.slice(block.indexOf('\n') + 1);
+      const sanitized = code
+        .split('\n')
+        .filter((l) => !l.trim().startsWith('import ') && !l.trim().startsWith('export '))
+        .join('\n');
+      try {
+        new Function(sanitized);
+      } catch (err) {
+        violations.push('Rule B: JS syntax error in plan (' + err.message + ')');
+      }
+    }
+  }
+
+  // Rule C: Enforce core.test.mjs as the sole core test file
+  const testPathMatch = text.match(/core\/__tests__\/([a-zA-Z0-9_-]+\.test\.mjs)/);
+  if (testPathMatch && testPathMatch !== 'core.test.mjs') {
+    violations.push('Rule C: New test file "' + testPathMatch + '" risks 100% coverage');
+  }
+
+  // Rule D: Ockham's Razor - Max 2 newly added code files per plan (cross-language)
+  const newFileMatches = text.match(/(?:create|new|add|新增|建立)[^\n]*?([a-zA-Z0-9_./-]+\.(?:mjs|js|ts|py|go|rs))/gi) || [];
+  const uniqueNewFiles = new Set(
+    newFileMatches
+      .map((m) => (m.match(/([a-zA-Z0-9_./-]+\.(?:mjs|js|ts|py|go|rs))/i) || []))
+      .filter(Boolean)
+  );
+  if (uniqueNewFiles.size > 2) {
+    violations.push('Rule D (Ockham): Too many new files (' + uniqueNewFiles.size + ' > 2). Merge into cohesive modules.');
+  }
+
+  // Rule E: Genericity - Prohibit hardcoding core-only assumptions in universal features
+  const lowerText = text.toLowerCase();
+  if ((lowerText.includes('project mode') || lowerText.includes('universal') || lowerText.includes('雙模式')) &&
+      (lowerText.includes('core-only') || lowerText.includes('scans core/ directory') || lowerText.includes('only scans core/'))) {
+    violations.push('Rule E (Genericity): Universal logic must not hardcode core-only directory assumptions.');
+  }
+
+  // Project Mode forbiddenPatterns check
+  if (profileConfig?.mode === 'project' && Array.isArray(profileConfig.forbiddenPatterns)) {
+    for (const pat of profileConfig.forbiddenPatterns) {
+      if (pat.pathPrefix && text.includes(pat.pathPrefix) && Array.isArray(pat.disallow)) {
+        for (const bad of pat.disallow) {
+          if (text.includes(bad)) {
+            violations.push('Project Rule: Disallowed "' + bad + '" in ' + pat.pathPrefix);
+          }
+        }
+      }
+    }
+  }
+
+  const score = Math.max(0, 100 - violations.length * 20);
+  return { ok: violations.length === 0, violations, score };
+}
+
+export function shouldTriggerMvcAudit(rulesConfig) {
+  const rules = rulesConfig?.rules || {};
+  const ruleCount = Object.keys(rules).length;
+  return { mvcAuditRequired: ruleCount > 0 && ruleCount % 5 === 0 };
+}
+
+export function classifyIncrementalImpact(changedFiles = [], dependencyEdges = {}, explicitCorePrefixes = []) {
+  if (!Array.isArray(changedFiles) || changedFiles.length === 0) {
+    return { tier: 'FULL', reason: 'Empty change set triggers full check', impactedNodes: [] };
+  }
+  const allMd = changedFiles.every((f) => f.endsWith('.md'));
+  if (allMd) {
+    return { tier: 'DOC_ONLY', reason: 'Only markdown documentation modified', impactedNodes: changedFiles };
+  }
+
+  // Zero-config centrality inference when explicit prefixes not provided
+  const inDegree = {};
+  for (const deps of Object.values(dependencyEdges)) {
+    if (Array.isArray(deps)) {
+      for (const d of deps) inDegree[d] = (inDegree[d] || 0) + 1;
+    }
+  }
+  const inferredCore = Object.entries(inDegree)
+    .filter(([, count]) => count >= 2)
+    .map(([node]) => node);
+
+  // Build reverse adjacency map
+  const reverseDeps = {};
+  for (const [caller, callees] of Object.entries(dependencyEdges)) {
+    if (Array.isArray(callees)) {
+      for (const callee of callees) {
+        if (!reverseDeps[callee]) reverseDeps[callee] = [];
+        reverseDeps[callee].push(caller);
+      }
+    }
+  }
+
+  // BFS reverse traversal
+  const visited = new Set(changedFiles);
+  const queue = [...changedFiles];
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    for (const upstream of reverseDeps[curr] || []) {
+      if (!visited.has(upstream)) {
+        visited.add(upstream);
+        queue.push(upstream);
+      }
+    }
+  }
+
+  const impactedNodes = [...visited];
+  const touchesCore = impactedNodes.some(
+    (node) =>
+      explicitCorePrefixes.some((p) => node.startsWith(p)) ||
+      inferredCore.includes(node) ||
+      node.startsWith('.harness/') ||
+      node === 'package.json'
+  );
+
+  if (touchesCore) {
+    return { tier: 'FULL', reason: 'Impact reaches core or high-centrality boundary', impactedNodes };
+  }
+  return { tier: 'INCREMENTAL', reason: 'Isolated leaf change', impactedNodes };
+}

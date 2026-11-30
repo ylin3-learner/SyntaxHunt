@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+import { classifyIncrementalImpact } from '../../core/domain/pure-functions.mjs';
 // Thin CLI wrapper — verification gate runner
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -27,6 +27,14 @@ try {
     config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
   }
 } catch (e) {}
+
+// Gate 22: compute salted fingerprint over protectedDirs + controlPlanePaths
+const salt = getCurrentSalt();
+const fpResult = computeProtectedFingerprint(
+  [...config.protectedDirs, ...config.controlPlanePaths],
+  salt
+);
+console.log(`🔐 [Protected Fingerprint] ${fpResult.fingerprint.slice(0, 16)}... (salted)`);
 
 const STAMP_PATH = path.join(process.cwd(), '.cartographer', '.verified-stamp.json');
 
@@ -194,6 +202,57 @@ function runCoreCoverageGate(rootDir) {
 }
 
 async function main() {
+  try {
+    const diffOut = execFileSync('git', ['diff', '--name-only', 'HEAD'], { encoding: 'utf8' }).trim();
+    const changed = diffOut ? diffOut.split('\n') : [];
+    const impact = classifyIncrementalImpact(changed, {}, ['core/']);
+    console.log(`⚡ [Topology Impact] Tier: ${impact.tier} (${impact.reason})`);
+  } catch (_) {}
+  // --- Dual-Mode Router (Self Kernel vs. External Project) ---
+  const profilePath = path.join(process.cwd(), '.harness', 'state', 'harness.profile.json');
+  let activeProfile = { mode: 'self', protectedPaths: [] };
+  try {
+    if (fs.existsSync(profilePath)) {
+      activeProfile = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
+    }
+  } catch (_) {}
+
+  if (activeProfile.mode === 'project') {
+    const ROOT = process.cwd();
+    const projectErrors = [];
+    
+    // 🔒 Control-Plane Tamper Lock: Prohibit modifying referee code (.harness/, core/, hooks) in project mode
+    if (!process.argv.includes('--allow-harness-upgrade')) {
+      try {
+        const diffOut = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
+        const modified = diffOut.split(/\r?\n/).filter(Boolean).map(l => l.slice(3).trim());
+        const tampered = modified.filter(f =>
+          (f.startsWith('.harness/') && !f.startsWith('.harness/state/')) ||
+          (f.startsWith('core/') && !/^core\/adapters\/[a-z0-9-]+\.adapter\.mjs$/.test(f)) ||
+          f.startsWith('.git/hooks/')
+        );
+        if (tampered.length > 0) {
+          projectErrors.push('🚨 [Control-Plane Tamper Lock] 禁止在業務專案中篡改裁判系統檔案: ' + tampered.join(', ') + ' (若為合法升級請加 --allow-harness-upgrade)');
+        }
+      } catch (_) {}
+    }
+
+    const approvePath = path.join(ROOT, '.harness', 'state', '.plan-approved.json');
+    if (!fs.existsSync(approvePath)) {
+      projectErrors.push('Project Mode: Missing .plan-approved.json (run audit_plan first)');
+    }
+    const extRes = typeof runExternalGate === 'function' ? runExternalGate(ROOT) : { ok: true, gateResults: [] };
+    if (!extRes.ok) {
+      projectErrors.push('Project Mode: External gate failed');
+    }
+    if (projectErrors.length > 0) {
+      console.error('Project Mode Verification Failed:\n' + projectErrors.join('\n'));
+      process.exit(1);
+    }
+    console.log('Project Mode Verification Passed (' + (activeProfile.projectName || 'external') + ')');
+    process.exit(0);
+  }
+
   const ROOT = process.cwd();
   const cartDir = path.join(ROOT, '.cartographer');
   const stampPath = path.join(cartDir, '.verified-stamp.json');
@@ -210,6 +269,36 @@ async function main() {
   }
 
   const hygieneErrors = [...runHarnessHygieneGates(ROOT)];
+
+  // 🔒 第一道鎖：檢查未經 audit_plan 核准的核心檔案變更
+  const approvalPath = path.join(ROOT, '.harness', 'state', '.plan-approved.json');
+  const approvalExists = fs.existsSync(approvalPath);
+  const approvalMaxAge = 30 * 60 * 1000; // 30 分鐘
+  const now = Date.now();
+  const approvalValid = approvalExists && now - fs.statSync(approvalPath).mtimeMs < approvalMaxAge;
+
+  // 檢測 git status 中是否有 core/ 或 .harness/scripts/ 的變更
+  let changedFiles = [];
+  try {
+    const statusOut = execFileSync("git", ["status", "--porcelain"], { cwd: ROOT, encoding: "utf8" });
+    changedFiles = statusOut.split(/\\r?\\n/).filter(Boolean).map(line => line.slice(3).trim().replace(/^"|"$/g, "")).filter(f => !f.startsWith(".cartographer/"));
+  } catch { }
+
+  const hasCoreChanges = changedFiles.some(f => f.startsWith('core/') || f.startsWith('.harness/scripts/'));
+  const hasUnapprovedCoreChanges = hasCoreChanges && (!approvalValid || !approvalExists);
+
+  if (hasUnapprovedCoreChanges) {
+    hygieneErrors.push('❌ 偵測到未經 `audit_plan` 核准的核心代碼變更，請先呼叫 `audit_plan` 通過安檢！');
+    // 標記狀態：強制驗證失敗
+    const errorCount = hygieneErrors.length;
+    if (errorCount > 0) {
+      try {
+        fs.mkdirSync(path.join(ROOT, '.cartographer'), { recursive: true });
+        fs.writeFileSync(path.join(ROOT, '.cartographer', '.verified-stamp.json'), JSON.stringify({ fingerprint: 'sync-hash', timestamp: Date.now(), summary: 'failed-approval' }), 'utf8');
+      } catch (_) {}
+    }
+  }
+
   const covResult = runCoreCoverageGate(ROOT);
   if (covResult.error) hygieneErrors.push(covResult.error);
 
@@ -243,7 +332,7 @@ const coveragePct = covResult.linePct.toFixed(1);
   if (errorCount === 0) {
     try {
       fs.mkdirSync(cartDir, { recursive: true });
-      fs.writeFileSync(stampPath, JSON.stringify({ fingerprint: 'sync-hash', timestamp: Date.now(), summary: lines.join('\n') }), 'utf8');
+      fs.writeFileSync(stampPath, JSON.stringify({ fingerprint: fpResult.fingerprint, timestamp: Date.now(), summary: lines.join('\n') }), 'utf8');
     } catch (_) {}
   }
   saveWipSnapshot(ROOT, "pre-verify");
@@ -255,5 +344,20 @@ const coveragePct = covResult.linePct.toFixed(1);
   
   appendTraceSpan(ROOT, { tool: "verify", target: "verify.mjs", exitCode: errorCount > 0 ? 1 : 0 });
   if (errorCount > 0) process.exit(1);
+  // --- Anti-Hallucination Gate: Reject empty-diff claims when a plan ticket is active ---
+  try {
+    const approveFile = path.join(ROOT, '.harness', 'state', '.plan-approved.json');
+    if (fs.existsSync(approveFile)) {
+      const statusOut = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim();
+      const changedFiles = statusOut ? statusOut.split('\n').map(l => l.slice(3).trim()) : [];
+      const hasRealCodeChange = changedFiles.some(f => /\.(mjs|js|ts|py|go|rs|json|md)$/.test(f) && !f.endsWith('.plan-approved.json') && !f.endsWith('PROGRESS.md'));
+      if (changedFiles.length > 0 && !hasRealCodeChange) {
+        console.error('❌ [Anti-Hallucination] 偵測到空頭支票幻覺：已領取開發通行證卻無實質代碼變更（僅修改文檔）！');
+        process.exit(1);
+      }
+    }
+  } catch (_) {}
+
+  try { execFileSync(process.execPath, [path.join(ROOT, '.harness', 'scripts', 'doc-gov-verify.mjs')], { stdio: 'inherit' }); execFileSync(process.execPath, [path.join(ROOT, '.harness', 'scripts', 'friction-immunity.mjs')], { stdio: 'inherit' }); } catch (_) { process.exit(1); }
 }
 main();

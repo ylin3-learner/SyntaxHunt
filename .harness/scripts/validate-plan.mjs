@@ -30,3 +30,18 @@ if (jsonOut) {
 }
 
 process.exit(report.valid ? 0 : 1);
+
+// Enforce Rule A-E deterministic audit on implementation_plan.md
+try {
+  const planFile = '.cartographer/implementation_plan.md';
+  if (fs.existsSync(planFile)) {
+    const planMd = fs.readFileSync(planFile, 'utf8');
+    const rulesCfg = fs.existsSync('.harness/state/RULES.json') ? JSON.parse(fs.readFileSync('.harness/state/RULES.json', 'utf8')) : {};
+    const profCfg = fs.existsSync('.harness/state/harness.profile.json') ? JSON.parse(fs.readFileSync('.harness/state/harness.profile.json', 'utf8')) : {};
+    const res = auditPlanContent(planMd, rulesCfg, profCfg);
+    if (!res.ok) {
+      console.error('🚨 [Plan Audit Failed]:\n' + res.violations.join('\n'));
+      process.exit(1);
+    }
+  }
+} catch (_) {}

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T20:26:21.610Z",
+  "generatedAt": "2026-11-30T02:39:39.903Z",
   "engine": "typescript-ast",
   "files": {
     ".verify-state.json": {
@@ -427,6 +427,17 @@
       "exports": [],
       "branchCount": 6
     },
+    ".harness\\scripts\\audit-wiring.mjs": {
+      "hash": "70a870a5fab9a044",
+      "size": 2252,
+      "parser": "typescript-ast",
+      "imports": [
+        "node:fs",
+        "node:path"
+      ],
+      "exports": [],
+      "branchCount": 17
+    },
     ".harness\\scripts\\build-stealth.mjs": {
       "hash": "4c5889b2853188e4",
       "size": 8044,
@@ -445,14 +456,14 @@
       "branchCount": 8
     },
     ".harness\\scripts\\consume-token.mjs": {
-      "hash": "f6d527921e4fb68d",
-      "size": 815,
+      "hash": "432d71bb22dde013",
+      "size": 925,
       "parser": "typescript-ast",
       "imports": [
         "child_process"
       ],
       "exports": [],
-      "branchCount": 3
+      "branchCount": 5
     },
     ".harness\\scripts\\deploy-advisor.mjs": {
       "hash": "98b69bc51df6c2bb",
@@ -482,6 +493,19 @@
         }
       ],
       "branchCount": 19
+    },
+    ".harness\\scripts\\doc-gov-verify.mjs": {
+      "hash": "20db7051dd0ca9b3",
+      "size": 9276,
+      "parser": "typescript-ast",
+      "imports": [
+        "node:fs",
+        "node:path",
+        "node:child_process",
+        "../../core/domain/doc-governance.mjs"
+      ],
+      "exports": [],
+      "branchCount": 41
     },
     ".harness\\scripts\\eval-commands.mjs": {
       "hash": "179d09b84726c978",
@@ -547,18 +571,32 @@
       "branchCount": 0
     },
     ".harness\\scripts\\fix-hygiene.mjs": {
-      "hash": "dc279f57da2d0ed5",
-      "size": 4160,
+      "hash": "a0af4053085cf7a3",
+      "size": 6350,
       "parser": "typescript-ast",
       "imports": [
         "node:fs",
         "node:path",
         "node:crypto",
+        "node:child_process",
         "#core/lib/lf-normalize.mjs",
         "#core/lib/timestamp.mjs"
       ],
       "exports": [],
-      "branchCount": 17
+      "branchCount": 24
+    },
+    ".harness\\scripts\\friction-immunity.mjs": {
+      "hash": "6fa3bfed57ac479d",
+      "size": 4087,
+      "parser": "typescript-ast",
+      "imports": [
+        "node:fs",
+        "node:path",
+        "node:crypto",
+        "../../core/domain/pure-functions.mjs"
+      ],
+      "exports": [],
+      "branchCount": 14
     },
     ".harness\\scripts\\gather-commit-context.mjs": {
       "hash": "55ce1b1c79c715eb",
@@ -608,8 +646,8 @@
       "branchCount": 11
     },
     ".harness\\scripts\\go.mjs": {
-      "hash": "cc777f6a4a540c83",
-      "size": 3739,
+      "hash": "4dfa3673c7113c9f",
+      "size": 6154,
       "parser": "typescript-ast",
       "imports": [
         "node:fs",
@@ -617,7 +655,7 @@
         "node:child_process"
       ],
       "exports": [],
-      "branchCount": 5
+      "branchCount": 20
     },
     ".harness\\scripts\\handoff-pack.mjs": {
       "hash": "d4ab4b61fd1c62bf",
@@ -653,6 +691,17 @@
       "exports": [],
       "branchCount": 14
     },
+    ".harness\\scripts\\init-project.mjs": {
+      "hash": "a31a8c1e7c96b394",
+      "size": 1808,
+      "parser": "typescript-ast",
+      "imports": [
+        "node:fs",
+        "node:path"
+      ],
+      "exports": [],
+      "branchCount": 6
+    },
     ".harness\\scripts\\inject-context.mjs": {
       "hash": "8420f26c042d0d01",
       "size": 7053,
@@ -673,29 +722,44 @@
       ],
       "branchCount": 30
     },
+    ".harness\\scripts\\install-hooks.mjs": {
+      "hash": "e1c47bdcdf3bfb66",
+      "size": 1055,
+      "parser": "typescript-ast",
+      "imports": [
+        "node:fs",
+        "node:path"
+      ],
+      "exports": [],
+      "branchCount": 1
+    },
     ".harness\\scripts\\learn-gotcha.mjs": {
-      "hash": "cac2ac03e3366ec3",
-      "size": 1746,
+      "hash": "2867e53bab4fb15b",
+      "size": 1945,
       "parser": "typescript-ast",
       "imports": [
         "node:fs",
         "node:path",
         "#core/services/memory-manager.mjs",
-        "./trace-logger.mjs"
+        "./trace-logger.mjs",
+        "node:child_process"
       ],
       "exports": [],
-      "branchCount": 7
+      "branchCount": 8
     },
     ".harness\\scripts\\mcp-server.mjs": {
-      "hash": "66ced831e7e70140",
-      "size": 1680,
+      "hash": "5089a78a732073f5",
+      "size": 3583,
       "parser": "typescript-ast",
       "imports": [
         "node:readline",
+        "node:crypto",
+        "node:fs",
+        "node:path",
         "#core/application/harness-facade.mjs"
       ],
       "exports": [],
-      "branchCount": 7
+      "branchCount": 14
     },
     ".harness\\scripts\\mermaid-check.mjs": {
       "hash": "99e09544734f11ee",
@@ -719,6 +783,25 @@
       ],
       "exports": [],
       "branchCount": 6
+    },
+    ".harness\\scripts\\polyglot-scan.mjs": {
+      "hash": "56ccce2a23c243d7",
+      "size": 5931,
+      "parser": "typescript-ast",
+      "imports": [
+        "node:fs",
+        "node:path",
+        "#core/domain/polyglot-ast.mjs",
+        "#core/domain/polyglot-residual.mjs",
+        "#core/lib/adapter-factory.mjs"
+      ],
+      "exports": [
+        {
+          "kind": "function",
+          "name": "scanPolyglot"
+        }
+      ],
+      "branchCount": 24
     },
     ".harness\\scripts\\preflight.mjs": {
       "hash": "eaa4681df304a20b",
@@ -774,16 +857,17 @@
       "branchCount": 28
     },
     ".harness\\scripts\\retro.mjs": {
-      "hash": "f43eb86c723d488e",
-      "size": 2934,
+      "hash": "8eae465f5a09e99c",
+      "size": 3133,
       "parser": "typescript-ast",
       "imports": [
         "node:process",
         "node:fs",
-        "node:path"
+        "node:path",
+        "node:child_process"
       ],
       "exports": [],
-      "branchCount": 8
+      "branchCount": 9
     },
     ".harness\\scripts\\rule-metabolism.mjs": {
       "hash": "52cf94aa578ee1f7",
@@ -868,8 +952,8 @@
       "branchCount": 14
     },
     ".harness\\scripts\\sync-adapters.mjs": {
-      "hash": "757795a888dbf32a",
-      "size": 6787,
+      "hash": "0c168dc3f1f7fb71",
+      "size": 6792,
       "parser": "typescript-ast",
       "imports": [
         "node:fs",
@@ -976,8 +1060,8 @@
       "branchCount": 22
     },
     ".harness\\scripts\\validate-plan.mjs": {
-      "hash": "6f24dc212cc12512",
-      "size": 1205,
+      "hash": "b3538e407ade5caf",
+      "size": 1923,
       "parser": "typescript-ast",
       "imports": [
         "node:fs",
@@ -985,13 +1069,14 @@
         "#core/services/plan-validator.mjs"
       ],
       "exports": [],
-      "branchCount": 8
+      "branchCount": 13
     },
     ".harness\\scripts\\verify.mjs": {
-      "hash": "cb2f928a5498a518",
-      "size": 11491,
+      "hash": "95f655a9b4f44961",
+      "size": 16766,
       "parser": "typescript-ast",
       "imports": [
+        "../../core/domain/pure-functions.mjs",
         "node:fs",
         "node:crypto",
         "node:path",
@@ -1003,7 +1088,7 @@
         "./wip-snapshot.mjs"
       ],
       "exports": [],
-      "branchCount": 59
+      "branchCount": 80
     },
     ".harness\\scripts\\wip-snapshot.mjs": {
       "hash": "233290647a4b6b96",
@@ -1056,11 +1141,10 @@
       "branchCount": 30
     },
     "core\\application\\harness-facade.mjs": {
-      "hash": "5f763fd9c79cc983",
-      "size": 7747,
+      "hash": "47585ac1e486a05f",
+      "size": 8254,
       "parser": "typescript-ast",
       "imports": [
-        "node:fs",
         "node:path",
         "node:child_process",
         "#core/services/graph-engine.mjs",
@@ -1092,7 +1176,7 @@
           "name": "executeCapability"
         }
       ],
-      "branchCount": 13
+      "branchCount": 14
     },
     "core\\domain\\deployment-advisor.mjs": {
       "hash": "90b19119a956c799",
@@ -1106,6 +1190,31 @@
         }
       ],
       "branchCount": 9
+    },
+    "core\\domain\\doc-governance.mjs": {
+      "hash": "f4eefb355831f52d",
+      "size": 4396,
+      "parser": "typescript-ast",
+      "imports": [],
+      "exports": [
+        {
+          "kind": "function",
+          "name": "adaptContextPure"
+        },
+        {
+          "kind": "function",
+          "name": "cryptographicBindPure"
+        },
+        {
+          "kind": "function",
+          "name": "verifyDocGovernancePure"
+        },
+        {
+          "kind": "function",
+          "name": "computeDocDrift"
+        }
+      ],
+      "branchCount": 15
     },
     "core\\domain\\evolution-objective.mjs": {
       "hash": "4f9c27abd0f3e3fa",
@@ -1182,9 +1291,63 @@
       ],
       "branchCount": 0
     },
+    "core\\domain\\polyglot-ast.mjs": {
+      "hash": "1231a6f624af505c",
+      "size": 8420,
+      "parser": "typescript-ast",
+      "imports": [],
+      "exports": [
+        {
+          "kind": "function",
+          "name": "detectLanguageByExtension"
+        },
+        {
+          "kind": "function",
+          "name": "extractPolyglotImports"
+        },
+        {
+          "kind": "function",
+          "name": "normalizeDependencyKey"
+        },
+        {
+          "kind": "function",
+          "name": "collectDependencies"
+        }
+      ],
+      "branchCount": 49
+    },
+    "core\\domain\\polyglot-residual.mjs": {
+      "hash": "2d276d9642fe9edf",
+      "size": 3741,
+      "parser": "typescript-ast",
+      "imports": [],
+      "exports": [
+        {
+          "kind": "function",
+          "name": "diffDependencySets"
+        },
+        {
+          "kind": "function",
+          "name": "detectVersionDrift"
+        },
+        {
+          "kind": "function",
+          "name": "computeResidualScore"
+        },
+        {
+          "kind": "function",
+          "name": "classifyResidualSeverity"
+        },
+        {
+          "kind": "function",
+          "name": "comparePolyglotDependencies"
+        }
+      ],
+      "branchCount": 7
+    },
     "core\\domain\\pure-functions.mjs": {
-      "hash": "635d93beb550d491",
-      "size": 4345,
+      "hash": "240380a165e27eda",
+      "size": 9929,
       "parser": "typescript-ast",
       "imports": [],
       "exports": [
@@ -1215,9 +1378,21 @@
         {
           "kind": "function",
           "name": "calcJaccardSimilarity"
+        },
+        {
+          "kind": "function",
+          "name": "auditPlanContent"
+        },
+        {
+          "kind": "function",
+          "name": "shouldTriggerMvcAudit"
+        },
+        {
+          "kind": "function",
+          "name": "classifyIncrementalImpact"
         }
       ],
-      "branchCount": 12
+      "branchCount": 42
     },
     "core\\domain\\sprint-planner.mjs": {
       "hash": "23ce38b71206a95a",
@@ -1248,6 +1423,43 @@
         }
       ],
       "branchCount": 4
+    },
+    "core\\lib\\adapter-factory.mjs": {
+      "hash": "f7184d663fe1088d",
+      "size": 4232,
+      "parser": "typescript-ast",
+      "imports": [],
+      "exports": [
+        {
+          "kind": "const",
+          "name": "MANIFEST_LANGUAGE_MAP"
+        },
+        {
+          "kind": "function",
+          "name": "detectLanguageFromManifest"
+        },
+        {
+          "kind": "function",
+          "name": "detectLanguageFromContent"
+        },
+        {
+          "kind": "const",
+          "name": "LANGUAGE_ADAPTER_MAP"
+        },
+        {
+          "kind": "function",
+          "name": "selectAdapterPath"
+        },
+        {
+          "kind": "function",
+          "name": "buildAdapterConfig"
+        },
+        {
+          "kind": "function",
+          "name": "detectLanguagesFromManifests"
+        }
+      ],
+      "branchCount": 7
     },
     "core\\lib\\env-profile.mjs": {
       "hash": "b85bb739d7cc0e71",
@@ -1481,13 +1693,20 @@
       "branchCount": 37
     },
     "core\\__tests__\\core.test.mjs": {
-      "hash": "ab9efc71a95e0a9c",
-      "size": 486,
+      "hash": "c323ef71c0540c58",
+      "size": 7727,
       "parser": "typescript-ast",
       "imports": [
         "node:test",
-        "node:assert",
-        "#core/domain/kernel-health.mjs"
+        "node:assert/strict",
+        "../domain/pure-functions.mjs",
+        "../domain/doc-governance.mjs",
+        "../domain/deployment-advisor.mjs",
+        "../domain/evolution-objective.mjs",
+        "../domain/human-doc-composer.mjs",
+        "../domain/models.mjs",
+        "../domain/sprint-planner.mjs",
+        "../domain/timeout-guard.mjs"
       ],
       "exports": [],
       "branchCount": 0

@@ -77,4 +77,10 @@ console.log(`   Logged to: .harness/state/RETRO.jsonl`);
 console.log(`   Marker: .harness/state/.retro-done`);
 
 // Exit successfully
+
+try {
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, ['.harness/scripts/friction-immunity.mjs', '--resolve'], { stdio: 'inherit' });
+} catch (_) {}
+
 process.exit(0);
