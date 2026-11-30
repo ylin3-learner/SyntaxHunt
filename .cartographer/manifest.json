@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T02:39:39.903Z",
+  "generatedAt": "2026-11-30T04:58:48.245Z",
   "engine": "typescript-ast",
   "files": {
     ".verify-state.json": {
@@ -365,8 +365,8 @@
       "branchCount": 0
     },
     "tests\\useRealtimeSync.spec.ts": {
-      "hash": "b2304109428c2ce5",
-      "size": 5764,
+      "hash": "5ed8cd29d0671c10",
+      "size": 5986,
       "parser": "typescript-ast",
       "imports": [
         "vitest",
@@ -2045,8 +2045,8 @@
       "branchCount": 14
     },
     "src\\components\\TeacherAdmin.vue": {
-      "hash": "fbdffa2e5d16ae9b",
-      "size": 19638,
+      "hash": "fe4ace7039d199ee",
+      "size": 20579,
       "parser": "typescript-ast",
       "imports": [
         "vue",
@@ -2067,7 +2067,7 @@
         "./QrCodeModal.vue"
       ],
       "exports": [],
-      "branchCount": 49
+      "branchCount": 52
     },
     "src\\components\\TeacherAnalytics.vue": {
       "hash": "f6fa278846c10174",
@@ -2100,8 +2100,8 @@
       "branchCount": 13
     },
     "src\\composables\\useClassroomSync.ts": {
-      "hash": "4233a428f044e881",
-      "size": 7654,
+      "hash": "987d9b600236e571",
+      "size": 8137,
       "parser": "typescript-ast",
       "imports": [
         "vue",
@@ -2122,7 +2122,7 @@
           "name": "useClassroomSync"
         }
       ],
-      "branchCount": 21
+      "branchCount": 23
     },
     "src\\composables\\useFocusMonitor.ts": {
       "hash": "2f66575bb4be75a2",
@@ -2196,8 +2196,8 @@
       "branchCount": 3
     },
     "src\\composables\\useRealtimeSync.ts": {
-      "hash": "21b570dc275fb4d9",
-      "size": 4909,
+      "hash": "dc3ccf58b969e466",
+      "size": 4904,
       "parser": "typescript-ast",
       "imports": [
         "vue",
@@ -2803,8 +2803,12 @@
       "size": 373
     },
     "supabase\\migrations\\20261107120000_add_teacher_id_and_seat_code.sql": {
-      "hash": "18182041f86b5198",
-      "size": 1612
+      "hash": "0345f4ae681a03a3",
+      "size": 1783
+    },
+    "supabase\\migrations\\20261130120000_add_room_code_unique_constraint.sql": {
+      "hash": "b0bd865fbae5511e",
+      "size": 361
     },
     "tests\\rules\\adapter.spec.ts": {
       "hash": "48e2a61b90435569",

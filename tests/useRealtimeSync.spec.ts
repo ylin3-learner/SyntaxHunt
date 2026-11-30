@@ -54,6 +54,20 @@ describe('useRealtimeSync', () => {
     cloudDatabaseMock.fetchQuestionById.mockResolvedValue(null);
   });
 
+  it('activeUnit 為空字串時正規化為 all', async () => {
+    const realtimeNotice = ref('');
+    const { handleRealtimeEvent, lockedUnit } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
+
+    await handleRealtimeEvent('SYNC_STATE', {
+      activeUnit: '',
+      timerEndTime: null,
+      isClassMode: false,
+      targetCount: 10,
+    });
+
+    expect(lockedUnit.value).toBe('all');
+  });
+
   it('相同 ID 重推：只拉取單題（fetchQuestionById），不重新拉整個題庫', async () => {
     cloudDatabaseMock.fetchQuestionById.mockResolvedValue({ id: 'q1', type: 'standard', text: 'updated data' });
 

@@ -18,3 +18,5 @@
 
 ### Table: `classroom_state` (supabase/migrations/20261107120000_add_teacher_id_and_seat_code.sql)
 - + teacher_id uuid references auth.users(id) default auth.uid()
+- + constraint if not exists classroom_state_room_code_key unique (room_code)
+- + CONSTRAINT classroom_state_room_code_key UNIQUE (room_code)

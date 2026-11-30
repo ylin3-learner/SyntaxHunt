@@ -1,8 +1,8 @@
 # Project Handoff & State (PROGRESS.md)
 
 ## 1. Current Baseline
-- **Last Completed**: `9d74360` — Unified harness under `.harness/scripts/`, added `cartographer-core.mjs`, Git hooks (`post-commit`/`post-merge`), `--self` dogfooding sync (`npm run harness:sync`), and automated smoke tests (`test-harness.mjs`).
-- **Health Status**: **ALL PASS** (17/17 passing (0 failing) & `npm run verify` — all 6 gates green).
+- **Last Completed**: `ee02fd9` — Unified harness under `.harness/scripts/`, added `cartographer-core.mjs`, Git hooks (`post-commit`/`post-merge`), `--self` dogfooding sync (`npm run harness:sync`), and automated smoke tests (`test-harness.mjs`).
+- **Health Status**: **ALL PASS** (7/7 passing (0 failing) & `npm run verify` — all 6 gates green).
 
 ## 2. Active Target (Single-Batch Scope)
 - **Objective**: **v2.2.4 Released** — Automated release pipeline verified all gates, docs, and cross-repo `npx` installation.
