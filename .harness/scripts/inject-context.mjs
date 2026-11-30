@@ -2,10 +2,13 @@
 // Thin CLI wrapper — injects context & resolves blast-radius tests
 import fs from 'node:fs';
 import path from 'node:path';
-import { detectPeerConsumers } from '#core/services/graph-engine.mjs';
+import { resolveHarnessPaths } from './lib/paths.mjs';
+import { detectPeerConsumers } from '../../core/services/graph-engine.mjs';
 import { appendTraceSpan } from './trace-logger.mjs';
-import { noiseFactor } from '#core/domain/pure-functions.mjs';
-import { shallowMergeBase, filterNoiseWeights } from '#core/lib/env-profile.mjs';
+import { noiseFactor } from '../../core/domain/pure-functions.mjs';
+import { shallowMergeBase, filterNoiseWeights } from '../../core/lib/env-profile.mjs';
+
+const paths = resolveHarnessPaths();
 
 const TEST_FILE_REGEX = /(?:__tests__\/.+\.(?:mjs|js|ts|tsx|jsx)$|\.(?:test|spec)\.(?:mjs|js|ts|tsx|jsx)$)/;
 
@@ -22,7 +25,7 @@ function norm(p) {
   return p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^#core\//, 'core/');
 }
 
-export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
+export function resolveTargetedContext(root = paths.projectRoot, rawTargets = []) {
   const manifest = readJson(path.join(root, '.cartographer', 'manifest.json'));
   const risks = readJson(path.join(root, '.cartographer', 'risks.json'));
   const filesMap = manifest.files || {};
@@ -94,7 +97,7 @@ export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
       dirWeights[f] = noiseFactor(f);
     }
   }
-  const envProfilePath = path.join(root, '.cartographer', 'env-profile.json');
+  const envProfilePath = path.join(paths.projectRoot, '.cartographer', 'env-profile.json');
   let envProfile = {};
   if (fs.existsSync(envProfilePath)) {
     try { envProfile = JSON.parse(fs.readFileSync(envProfilePath, 'utf8')); } catch (_) {}
@@ -127,7 +130,7 @@ export function resolveTargetedContext(root = process.cwd(), rawTargets = []) {
 }
 
 function main() {
-  const ROOT = process.cwd();
+  const ROOT = paths.projectRoot;
   const TESTS_ONLY = process.argv.includes('--tests-only');
   const JSON_OUT = process.argv.includes('--json');
   const args = process.argv.slice(2).filter(a => !a.startsWith('--'));

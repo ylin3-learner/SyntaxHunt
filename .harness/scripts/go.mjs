@@ -4,80 +4,88 @@
 //       or: npm run go (via human-cli.mjs, which now imports this module)
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { resolveHarnessPaths } from './lib/paths.mjs';
 
-const ROOT = process.cwd();
+const paths = resolveHarnessPaths();
+const ROOT = paths.projectRoot;
 const STEPS = [
   {
     name: 'Syncing codebase topology & maps',
-    script: '.harness/scripts/sync-map.mjs',
+    script: 'sync-map.mjs',
 // Deep diagnosis steps (opt-in via --deep): extract-runtime + analyze-risks
     timeoutMs: 20000,
   },
   {
     name: 'Probing environment & safe-write validation',
-    script: '.harness/scripts/probe-env.mjs',
+    script: 'probe-env.mjs',
     timeoutMs: 15000,
   },
   {
     name: 'Pruning cold rules & refreshing progressive L0 index',
-    script: '.harness/scripts/rule-metabolism.mjs',
+    script: 'rule-metabolism.mjs',
     args: ['--prune'],
     timeoutMs: 30000,
   },
   {
     name: 'Generating ground-truth handoff status',
-    script: '.harness/scripts/handoff-pack.mjs',
+    script: 'handoff-pack.mjs',
     timeoutMs: 25000,
   },
 ];
 
-// Async runner for a single step with timeout
+// Async runner for a single step with timeout — uses spawn for proper process killing
 async function runStep(step) {
   const start = performance.now();
 
-  try {
-    const scriptPath = path.join(ROOT, step.script);
+  return new Promise((resolve) => {
+    const scriptPath = path.join(paths.scriptsDir, step.script);
     const args = step.args || [];
 
-    // Wrap execution with timeout using Promise.race
-    const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => {
-        reject(new Error(`Timeout after ${step.timeoutMs}ms`));
-      }, step.timeoutMs);
+    const child = spawn(process.execPath, [scriptPath, ...args], {
+      cwd: ROOT,
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
 
-    const execPromise = new Promise((resolve, reject) => {
-      try {
-        const result = execFileSync(process.execPath, [scriptPath, ...args], {
-          cwd: ROOT,
-          encoding: 'utf8',
-          stdio: 'pipe',
-        });
-        resolve(result);
-      } catch (err) {
-        reject(err);
+    let stdout = '';
+    let stderr = '';
+
+    child.stdout.on('data', (data) => { stdout += data.toString(); });
+    child.stderr.on('data', (data) => { stderr += data.toString(); });
+
+    const timeoutHandle = setTimeout(() => {
+      child.kill('SIGTERM');
+      setTimeout(() => child.kill('SIGKILL'), 1000);
+    }, step.timeoutMs);
+
+    child.on('close', (code, signal) => {
+      clearTimeout(timeoutHandle);
+      const durationMs = Math.round(performance.now() - start);
+
+      if (signal === 'SIGTERM' || signal === 'SIGKILL') {
+        console.log(`⏱️ ${step.name} ⏱️ Timeout after ${durationMs}ms (limit: ${step.timeoutMs}ms)`);
+        resolve({ ok: false, durationMs, error: `Timeout after ${step.timeoutMs}ms` });
+        return;
+      }
+
+      if (code === 0) {
+        console.log(`[${step.name}: ${durationMs}ms]`);
+        console.log(`✅ ${step.name} completed in ${durationMs}ms`);
+        resolve({ ok: true, durationMs, output: stdout });
+      } else {
+        console.log(`⏱️ ${step.name} ⏱️ Exit code ${code} after ${durationMs}ms`);
+        console.log(`   ${stderr || stdout || 'Unknown error'}`);
+        resolve({ ok: false, durationMs, error: stderr || stdout || `Exit code ${code}` });
       }
     });
 
-    const output = await Promise.race([execPromise, timeoutPromise]);
-
-    const duration = performance.now() - start;
-    const durationMs = Math.round(duration);
-
-    console.log(`[${step.name}: ${durationMs}ms]`);
-    console.log(`✅ ${step.name} completed in ${durationMs}ms`);
-
-    return { ok: true, durationMs, output };
-  } catch (err) {
-    const duration = performance.now() - start;
-    const durationMs = Math.round(duration);
-
-    console.log(`⏱️ ${step.name} ⏱️ Timeout/${err.name || 'error'} after ${durationMs}ms (limit: ${step.timeoutMs}ms)`);
-    console.log(`   ${err.message || err.stdout || err.stderr || 'Unknown error'}`);
-
-    return { ok: false, durationMs, error: err.message || err.stderr || 'Unknown error' };
-  }
+    child.on('error', (err) => {
+      clearTimeout(timeoutHandle);
+      const durationMs = Math.round(performance.now() - start);
+      console.log(`⏱️ ${step.name} ⏱️ Error after ${durationMs}ms: ${err.message}`);
+      resolve({ ok: false, durationMs, error: err.message });
+    });
+  });
 }
 
 // Run all steps sequentially
@@ -123,10 +131,11 @@ runPipeline().catch(err => {
 
 // Auto-check MVC Occam's Razor trigger & self-wiring status on cold start
 try {
-  const rulesCfg = fs.existsSync('.harness/state/RULES.json') ? JSON.parse(fs.readFileSync('.harness/state/RULES.json', 'utf8')) : {};
+  const rulesPath = path.join(paths.stateDir, 'RULES.json');
+  const rulesCfg = fs.existsSync(rulesPath) ? JSON.parse(fs.readFileSync(rulesPath, 'utf8')) : {};
   const mvc = shouldTriggerMvcAudit(rulesCfg);
   if (mvc.mvcAuditRequired) console.log('🏛️ [MVC Audit Triggered] Rule count reached a multiple of 5 — Occam\'s Razor review recommended.');
-  execFileSync(process.execPath, ['.harness/scripts/audit-wiring.mjs'], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(paths.scriptsDir, 'audit-wiring.mjs')], { stdio: 'inherit' });
 } catch (_) {}
 
 

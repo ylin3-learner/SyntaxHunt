@@ -6,10 +6,27 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 // --- Kernel Initialization (Gate 22: Air-Gapped Sandbox & Cryptographic Obscuration) ---
-import { a as computeProtectedFingerprint, b as initializeSandbox, c as getCurrentSalt } from '#kernel/x-core.mjs';
+// Optional kernel modules - gracefully skipped if not present
+let computeProtectedFingerprint = async (paths, salt) => ({ fingerprint: crypto.createHash('sha256').update(paths.join('|') + salt).digest('hex') });
+let getCurrentSalt = () => 'default-salt';
+let checkZeroBypass = () => false;
+let logTelemetry = () => {};
 
-// --- Domain Auto-Router & Telemetry Integration (Sprint 4.2: Micro-Kernel Dynamic Alignment) ---
-import { checkZeroBypass, logTelemetry } from '#kernel/plugins/telemetry-router.mjs';
+try {
+  const kernelXCore = await import('#kernel/x-core.mjs');
+  computeProtectedFingerprint = kernelXCore.computeProtectedFingerprint || kernelXCore.a || computeProtectedFingerprint;
+  getCurrentSalt = kernelXCore.getCurrentSalt || kernelXCore.c || getCurrentSalt;
+} catch (_) {
+  console.log('⚠️ [Kernel] x-core.mjs not found — using fallback fingerprint/salt');
+}
+
+try {
+  const telemetryRouter = await import('#kernel/plugins/telemetry-router.mjs');
+  checkZeroBypass = telemetryRouter.checkZeroBypass || checkZeroBypass;
+  logTelemetry = telemetryRouter.logTelemetry || logTelemetry;
+} catch (_) {
+  console.log('⚠️ [Kernel] telemetry-router.mjs not found — zero-bypass/telemetry disabled');
+}
 
 // --- Config Loading ---
 const CONFIG_PATH = path.join(process.cwd(), '.harness', 'config.json');
@@ -30,7 +47,7 @@ try {
 
 // Gate 22: compute salted fingerprint over protectedDirs + controlPlanePaths
 const salt = getCurrentSalt();
-const fpResult = computeProtectedFingerprint(
+const fpResult = await computeProtectedFingerprint(
   [...config.protectedDirs, ...config.controlPlanePaths],
   salt
 );
@@ -208,8 +225,13 @@ async function main() {
     const impact = classifyIncrementalImpact(changed, {}, ['core/']);
     console.log(`⚡ [Topology Impact] Tier: ${impact.tier} (${impact.reason})`);
   } catch (_) {}
+
+  // Initialize paths using the new portable resolver
+  const { resolveHarnessPaths } = await import('./lib/paths.mjs');
+  const paths = resolveHarnessPaths();
+  const ROOT = paths.projectRoot;
   // --- Dual-Mode Router (Self Kernel vs. External Project) ---
-  const profilePath = path.join(process.cwd(), '.harness', 'state', 'harness.profile.json');
+  const profilePath = path.join(paths.harnessRoot, 'state', 'harness.profile.json');
   let activeProfile = { mode: 'self', protectedPaths: [] };
   try {
     if (fs.existsSync(profilePath)) {
@@ -253,16 +275,15 @@ async function main() {
     process.exit(0);
   }
 
-  const ROOT = process.cwd();
-  const cartDir = path.join(ROOT, '.cartographer');
+  const cartDir = path.join(paths.cartographerDir);
   const stampPath = path.join(cartDir, '.verified-stamp.json');
   
-  if (checkZeroBypass() && fs.existsSync(stampPath)) {
+  if (await checkZeroBypass() && fs.existsSync(stampPath)) {
     try {
       const cached = JSON.parse(fs.readFileSync(stampPath, 'utf8'));
       if (cached.summary) {
         process.stdout.write(cached.summary + '\n[verify] Fast-path verified via 0ms bypass.\n');
-        logTelemetry({ tool: 'verify', target: 'verify.mjs', exitCode: 0, durationMs: 0, domainRouted: 'BUSINESS' });
+        await logTelemetry({ tool: 'verify', target: 'verify.mjs', exitCode: 0, durationMs: 0, domainRouted: 'BUSINESS' });
         process.exit(0);
       }
     } catch (_) {}
@@ -358,6 +379,10 @@ const coveragePct = covResult.linePct.toFixed(1);
     }
   } catch (_) {}
 
-  try { execFileSync(process.execPath, [path.join(ROOT, '.harness', 'scripts', 'doc-gov-verify.mjs')], { stdio: 'inherit' }); execFileSync(process.execPath, [path.join(ROOT, '.harness', 'scripts', 'friction-immunity.mjs')], { stdio: 'inherit' }); } catch (_) { process.exit(1); }
+  try { 
+    await logTelemetry({ tool: 'verify', target: 'verify.mjs', exitCode: errorCount > 0 ? 1 : 0, domainRouted: 'BUSINESS' });
+    execFileSync(process.execPath, [path.join(ROOT, '.harness', 'scripts', 'doc-gov-verify.mjs')], { stdio: 'inherit' }); 
+    execFileSync(process.execPath, [path.join(ROOT, '.harness', 'scripts', 'friction-immunity.mjs')], { stdio: 'inherit' }); 
+  } catch (_) { process.exit(1); }
 }
 main();

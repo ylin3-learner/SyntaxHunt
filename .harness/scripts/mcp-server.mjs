@@ -4,7 +4,8 @@ import readline from 'node:readline';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describeCapabilities, executeCapability } from '#core/application/harness-facade.mjs';
+import { resolveHarnessPaths } from './lib/paths.mjs';
+import { describeCapabilities, executeCapability } from '../../core/application/harness-facade.mjs';
 
 const rl = readline.createInterface({ input: process.stdin, terminal: false });
 
@@ -49,8 +50,9 @@ rl.on('line', (line) => {
       let args = params?.arguments || {};
       // 🛡️ Dependency inversion: Read RULES.json in .harness/, never in core/
       // Inject rulesConfig for audit_plan tool
+      const paths = resolveHarnessPaths();
       if (toolName === 'audit_plan') {
-        const rulesPath = path.join(process.cwd(), '.harness', 'state', 'RULES.json');
+        const rulesPath = path.join(paths.stateDir, 'RULES.json');
         let rulesConfig = {};
         try {
           rulesConfig = JSON.parse(fs.readFileSync(rulesPath, 'utf8'));
@@ -59,12 +61,12 @@ rl.on('line', (line) => {
         }
         args = { ...args, rulesConfig };
       }
-      const data = executeCapability(toolName, args, process.cwd());
+      const data = executeCapability(toolName, args, paths.projectRoot);
       // 🔒 第一道鎖：狀態機寫入物理鎖
       // 當 audit_plan 回傳 ok: true → 寫入 .plan-approved.json (有效期 30 分鐘)
       // 當 audit_plan 回傳 ok: false → 刪除 .plan-approved.json (上鎖)
       if (toolName === 'audit_plan' && data.ok) {
-        const approvalPath = path.join(process.cwd(), '.harness', 'state', '.plan-approved.json');
+        const approvalPath = path.join(paths.stateDir, '.plan-approved.json');
         const expiryMinutes = 30;
         const now = Date.now();
         const planMarkdown = args.planMarkdown || '';
@@ -81,7 +83,7 @@ rl.on('line', (line) => {
           fs.writeFileSync(approvalPath, JSON.stringify(payload, null, 2));
         } catch (_) {}
       } else if (toolName === 'audit_plan' && !data.ok) {
-        const approvalPath = path.join(process.cwd(), '.harness', 'state', '.plan-approved.json');
+        const approvalPath = path.join(paths.stateDir, '.plan-approved.json');
         try {
           fs.unlinkSync(approvalPath);
         } catch (_) {

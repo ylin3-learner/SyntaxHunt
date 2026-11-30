@@ -5,10 +5,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseWebModule, preloadTsCompiler } from '#core/adapters/web-ts.adapter.mjs';
+import { resolveHarnessPaths } from './lib/paths.mjs';
+import { parseWebModule, preloadTsCompiler } from '../../core/adapters/web-ts.adapter.mjs';
 import { extractRuntimeContext } from './extract-runtime.mjs';
-import { decayRecords } from '#core/lib/env-profile.mjs';
+import { decayRecords } from '../../core/lib/env-profile.mjs';
 import { generateMapMd } from './generate-map-md.mjs';
+
+const paths = resolveHarnessPaths();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TARGET_EXTS = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.vue', '.py', '.json', '.prisma', '.sql']);
@@ -16,7 +19,7 @@ const CODE_EXTS = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.vue']
 const IGNORE_DIRS = new Set(['node_modules', '.git', '.cartographer', 'dist', 'build', '.next', 'coverage', '__pycache__', 'out', 'playwright-report', 'test-results', 'backups', 'templates']);
 
 async function main() {
-  const ROOT = process.cwd();
+  const ROOT = paths.projectRoot;
   const ASYNC_BG = process.argv.includes('--async');
   const FORCE = process.argv.includes('--force');
   const CART_DIR = path.join(ROOT, '.cartographer');
@@ -87,7 +90,7 @@ async function main() {
   console.log(`[sync-map] Synced ${Object.keys(files).length} files (engine: ${activeEngine}, parsed: ${parsedCount}, cached: ${cachedCount}).`);
 
   // Decay directoryWeights in env-profile.json (SSOT metabolism)
-  const envProfilePath = path.join(ROOT, '.cartographer', 'env-profile.json');
+  const envProfilePath = path.join(paths.projectRoot, '.cartographer', 'env-profile.json');
   if (fs.existsSync(envProfilePath)) {
     try {
       const existingProfile = JSON.parse(fs.readFileSync(envProfilePath, 'utf8'));
