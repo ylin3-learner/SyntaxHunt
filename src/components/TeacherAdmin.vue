@@ -30,6 +30,14 @@ const emit = defineEmits<{
 const showQrModal = ref(false);
 const showQuestionFlow = ref(false);
 const localQuestions = ref<QuestionData[]>(JSON.parse(JSON.stringify(props.currentQuestions)));
+
+// 👇 Issue A 修復：從 sessionStorage 讀取先前的鎖定單元，避免介面重啟時歸零
+// 這會在 onMounted 中使用，確保老師關閉並重新開啟備課介面時，單元鎖定狀態得以保留。
+let persistedLockedUnit = 'all';
+if (typeof window !== 'undefined') {
+  persistedLockedUnit = sessionStorage.getItem('teacher_locked_unit') || 'all';
+}
+
 const unitFilter = ref<'all' | 'unclassified' | `unit:${string}`>('all');
 const isSaving = ref(false);
 
@@ -85,12 +93,28 @@ const {
 // 只需要 updateClassMode 與 sendResetProgress 來操作
 const { updateClassMode, sendResetProgress, sendActiveUnit } = useClassroomSync();
 
-const activeUnitInput = ref('all');
+// 👇 Issue A 修復：使用從 sessionStorage 讀取的 persistedLockedUnit 初始化 activeUnitInput，
+// 確保老師關閉並重新開啟備課介面時，單元鎖定狀態得以保留。
+const activeUnitInput = ref(persistedLockedUnit);
 
 // 新增發布方法
-const handleLockUnit = () => {
-  sendActiveUnit(activeUnitInput.value);
-  alert(`已成功鎖定學生單元：${activeUnitInput.value === 'all' ? '全部' : activeUnitInput.value}`);
+// 👇 Issue A 修復：sendActiveUnit 成功後同步 activeUnitInput.value 為目前被鎖定的單元，
+// 避免老師再次點擊「發布」時誤認為解除鎖定（因為 activeUnitInput 仍顯示 'all'）。
+// 我們將已鎖定的單元值保存在 sessionStorage，讓下一次掛載時得以回填。
+const handleLockUnit = async () => {
+  // 👇 Issue D：檢查 sendActiveUnit 的回傳結果，若發生錯誤則顯示提示，不讓使用者誤以為已鎖定
+  const result = await sendActiveUnit(activeUnitInput.value);
+  if (result.error) {
+    alert(`⚠️ 單元鎖定發送失敗：${result.error}`);
+    return;
+  }
+  // 👇 Issue A：同步本地狀態，並同步到 sessionStorage 以防下次掛載時遺失
+  const locked = activeUnitInput.value === 'all' ? 'all' : activeUnitInput.value;
+  activeUnitInput.value = locked;
+  if (typeof window !== 'undefined') {
+    sessionStorage.setItem('teacher_locked_unit', locked);
+  }
+  alert(`已成功鎖定學生單元：${locked}`);
 };
 
 const handleShowQr = () => {

@@ -30,9 +30,11 @@ export function useRealtimeSync(
             if (payload.targetCount !== undefined) targetCount.value = payload.targetCount;
 
             // 處理單元鎖定
-            if (payload.activeUnit !== undefined && payload.activeUnit !== lockedUnit.value) {
-                lockedUnit.value = payload.activeUnit;
-                changeUnit(payload.activeUnit); // 強制學生切換過去
+            // 👇 正規化：null/undefined/'' 一律視為 'all'，避免 lockedUnit 變成 null 導致 UI 卡死
+            const effectiveUnit = payload.activeUnit?.trim() || 'all';
+            if (effectiveUnit !== lockedUnit.value) {
+                lockedUnit.value = effectiveUnit;
+                changeUnit(effectiveUnit); // 強制學生切換過去
             }
 
             const targetId = payload.id;

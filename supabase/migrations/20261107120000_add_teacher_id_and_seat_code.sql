@@ -10,6 +10,9 @@ alter table public.learning_logs
 
 alter table public.classroom_state
   add column if not exists teacher_id uuid references auth.users(id) default auth.uid();
+-- Issue E: ensure room_code has UNIQUE constraint to prevent upsert from creating duplicate rows
+alter table public.classroom_state
+  add constraint if not exists classroom_state_room_code_key unique (room_code);
 
 alter table public.learning_logs
   add column if not exists seat_code text;

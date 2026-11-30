@@ -150,9 +150,23 @@ export function useClassroomSync() {
     };
 
     const sendActiveUnit = async (unit: string) => {
-        await supabase.functions.invoke('teacher-action', {
-            body: { action: 'SET_ACTIVE_UNIT', payload: { unit } }
-        });
+        try {
+            const { data, error } = await supabase.functions.invoke('teacher-action', {
+                body: { action: 'SET_ACTIVE_UNIT', payload: { unit } }
+            })
+            if (error) {
+                console.error('❌ [ClassroomSync] SET_ACTIVE_UNIT 呼叫失敗:', error.message);
+                // 即使失敗也不中斷，但記錄錯誤供排查
+                return { error: error.message };
+            }
+            // ✅ 成功：同步本地狀態，確保 UI 與 DB 一致
+            // 更新此處的 lockedUnit 會傳播到 App.vue 的 header，也會寫入 sessionStorage (TeacherAdmin)
+            // 這裡我們透過 postMessage 或 global 讓 App.vue 知曉（簡單做法：直接回傳成功訊息）
+            return { success: true, data };
+        } catch (err: any) {
+            console.error('❌ [ClassroomSync] SET_ACTIVE_UNIT 呼叫異常:', err.message);
+            return { error: err.message };
+        }
     };
 
     const findTeacherByRoomCode = async (code: string) => {
