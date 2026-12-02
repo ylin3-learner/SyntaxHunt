@@ -408,7 +408,7 @@ export function useQuizFlow() {
     questionBank.value = updatedQuestions;
   };
 
-  const handlePushQuestion = async (id: string) => {
+  const handlePushQuestion = async (id: string, options?: { isTeacherAction?: boolean }) => {
     let targetQ = questionBank.value.find(q => q.id === id);
 
     if (!targetQ && currentTeacherId.value) {
@@ -426,7 +426,8 @@ export function useQuizFlow() {
       return;
     }
 
-    if (unitFilter.value !== 'all' && targetQ.unit !== unitFilter.value) {
+    // 🔑 只有非老師主動派題時才自動切換單元過濾器（避免老師派題觸發單元 reset）
+    if (!options?.isTeacherAction && unitFilter.value !== 'all' && targetQ.unit !== unitFilter.value) {
       unitFilter.value = targetQ.unit || 'all';
     }
     const idx = filteredQuestions.value.findIndex(q => q.id === id);

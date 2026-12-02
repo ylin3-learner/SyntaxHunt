@@ -29,7 +29,7 @@ const emit = defineEmits<{
   (e: 'update', questions: QuestionData[]): void;
   (e: 'batch-import', questions: QuestionData[]): void;
   (e: 'sync-local', questions: QuestionData[]): void;
-  (e: 'push', id: string): void;
+  (e: 'push', id: string, options?: { isTeacherAction?: boolean }): void;
   (e: 'close'): void;
   (e: 'lock-unit', unit: string): void;
   (e: 'unlock-unit'): void;
@@ -222,17 +222,21 @@ const updateMorphOptions = (id: string, value: string) => {
 /** Sync the morph options from form state to localQuestions */
 function syncMorphOptionsToLocal() {
   const editingId = form.value.editingId;
-if (!editingId) return;
-  const idx = localQuestions.value.findIndex(q => q.id === editingId);
-  if (idx !== -1) {
-    // 使用類型斷言，明確告訴 TypeScript grammarChunks[idx] 為 Chunk 型別
-    const chunk = form.value.grammarChunks[idx] as Chunk | undefined;
-    if (chunk?.options !== undefined) {
-      localQuestions.value[idx].options = chunk.options!;
-    }
-    if (chunk?.morph_options !== undefined) {
-      localQuestions.value[idx].morph_options = chunk.morph_options!;
-    }
+  if (!editingId) return;
+  const qIdx = localQuestions.value.findIndex(q => q.id === editingId);
+  if (qIdx !== -1) {
+    // Sync morph options to the corresponding chunks in localQuestions
+    form.value.grammarChunks.forEach((formChunk, chunkIdx) => {
+      const localChunk = localQuestions.value[qIdx].chunks?.[chunkIdx];
+      if (localChunk && (formChunk.options !== undefined || formChunk.morph_options !== undefined)) {
+        if (formChunk.options !== undefined) {
+          localChunk.options = formChunk.options;
+        }
+        if (formChunk.morph_options !== undefined) {
+          localChunk.morph_options = formChunk.morph_options;
+        }
+      }
+    });
   }
 }
 const updateChunkText = (id: string, value: string) => {
@@ -344,7 +348,7 @@ const handleSaveAndPush = async (id: string) => {
 
   // 確保派送成功後，才更新本地狀態並發送廣播
   emit('sync-local', localQuestions.value);
-  emit('push', id);
+  emit('push', id, { isTeacherAction: true });
   console.log('🚀 [Teacher] 已派送題目並發出廣播！');
 };
 const saveAllAndClose = async () => {

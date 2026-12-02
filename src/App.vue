@@ -253,10 +253,10 @@ const handleOpenAnalytics = () => {
 };
 
 const handleLocalSync = (updatedQuestions: QuestionData[]) => quizFlow.handleLocalSync(updatedQuestions);
-const handlePushQuestion = (id: string) => {
+const handlePushQuestion = (id: string, options?: { isTeacherAction?: boolean }) => {
   // ⚠️ 不再自動關閉 TeacherAdmin 頁面，避免老師派送後跳出出題頁面導致單元狀態重置
   // 老師可自行決定何時關閉備課中心（點擊「完成備課，開始上課」）
-  quizFlow.handlePushQuestion(id);
+  quizFlow.handlePushQuestion(id, options);
 };
 
 const handleLockUnit = async (unit: string) => {
