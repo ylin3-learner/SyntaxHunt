@@ -47,7 +47,8 @@ const {
   checkAndSetInitialStage, handleSuccess, nextQuestion, handleUnpack, handlePreviewSuccess,
   handleInputSuccess, handleChunkWrongAnswer, updateQuestionBank, handleBatchQuestionImport,
   handleAddTime, handleNoticingComplete, restartGame,
-  unitFilter, availableUnits, filteredQuestions, changeUnit // 新增的單元過濾
+  unitFilter, availableUnits, filteredQuestions, changeUnit,
+  lockedUnit, isUnitLocked, lockUnit, unlockUnit, canPushQuestion // 單元鎖定狀態機
 } = quizFlow;
 
 // ---- 從 AdminAuth 解構 ----
@@ -253,8 +254,25 @@ const handleOpenAnalytics = () => {
 
 const handleLocalSync = (updatedQuestions: QuestionData[]) => quizFlow.handleLocalSync(updatedQuestions);
 const handlePushQuestion = (id: string) => {
+  // ⚠️ 不再自動關閉 TeacherAdmin 頁面，避免老師派送後跳出出題頁面導致單元狀態重置
+  // 老師可自行決定何時關閉備課中心（點擊「完成備課，開始上課」）
   quizFlow.handlePushQuestion(id);
-  showAdmin.value = false;
+};
+
+const handleLockUnit = async (unit: string) => {
+  try {
+    await quizFlow.lockUnit(unit);
+  } catch (err) {
+    alert(`⚠️ 單元鎖定發送失敗：${err instanceof Error ? err.message : String(err)}`);
+  }
+};
+
+const handleUnlockUnit = async () => {
+  try {
+    await quizFlow.unlockUnit();
+  } catch (err) {
+    alert(`⚠️ 解除單元鎖定失敗：${err instanceof Error ? err.message : String(err)}`);
+  }
 };
 const handleTimeoutNext = () => quizFlow.nextQuestion();
 </script>
@@ -369,8 +387,10 @@ const handleTimeoutNext = () => quizFlow.nextQuestion();
       @cancel="cancelAuth" @submit="isRegisterMode ? registerAdmin() : verifyAdmin()" />
 
     <TeacherAdmin v-if="showAdmin" :currentQuestions="questionBank" :room-code="currentRoomCode"
+      :locked-unit="lockedUnit" :is-unit-locked="isUnitLocked" :can-push-question="canPushQuestion"
       @update="updateQuestionBank" @batch-import="handleBatchQuestionImport" @sync-local="handleLocalSync"
-      @push="handlePushQuestion" @close="showAdmin = false" />
+      @push="handlePushQuestion" @close="showAdmin = false"
+      @lock-unit="handleLockUnit" @unlock-unit="handleUnlockUnit" />
 
     <DebugConsole v-if="isDebugMode" />
   </div>

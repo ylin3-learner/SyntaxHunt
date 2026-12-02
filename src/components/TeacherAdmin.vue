@@ -17,13 +17,22 @@ import GrammarQuestionForm from './forms/GrammarQuestionForm.vue';
 import StandardQuestionForm from './forms/StandardQuestionForm.vue';
 import QrCodeModal from './QrCodeModal.vue';
 
-const props = defineProps<{ currentQuestions: QuestionData[]; roomCode?: string; }>();
+const props = defineProps<{
+  currentQuestions: QuestionData[];
+  roomCode?: string;
+  // 單元鎖定狀態機（由 App.vue 提供，避免 composable 實例不一致）
+  lockedUnit: string;
+  isUnitLocked: boolean;
+  canPushQuestion?: (question: QuestionData) => { allowed: boolean; reason?: string };
+}>();
 const emit = defineEmits<{
   (e: 'update', questions: QuestionData[]): void;
   (e: 'batch-import', questions: QuestionData[]): void;
   (e: 'sync-local', questions: QuestionData[]): void;
   (e: 'push', id: string): void;
   (e: 'close'): void;
+  (e: 'lock-unit', unit: string): void;
+  (e: 'unlock-unit'): void;
 }>();
 
 // ---- 列表與 UI 狀態 ----
@@ -31,13 +40,8 @@ const showQrModal = ref(false);
 const showQuestionFlow = ref(false);
 const localQuestions = ref<QuestionData[]>(JSON.parse(JSON.stringify(props.currentQuestions)));
 
-// 👇 Issue A 修復：從 sessionStorage 讀取先前的鎖定單元，避免介面重啟時歸零
-// 這會在 onMounted 中使用，確保老師關閉並重新開啟備課介面時，單元鎖定狀態得以保留。
-let persistedLockedUnit = 'all';
-if (typeof window !== 'undefined') {
-  persistedLockedUnit = sessionStorage.getItem('teacher_locked_unit') || 'all';
-}
-
+// 單元鎖定狀態由 App.vue 的 useQuizFlow 統一管理，透過 props.lockedUnit 傳入
+// 此處僅做 UI 層的雙向同步，避免 composable 實例不一致導致狀態分散
 const unitFilter = ref<'all' | 'unclassified' | `unit:${string}`>('all');
 const isSaving = ref(false);
 
@@ -93,28 +97,19 @@ const {
 // 只需要 updateClassMode 與 sendResetProgress 來操作
 const { updateClassMode, sendResetProgress, sendActiveUnit } = useClassroomSync();
 
-// 👇 Issue A 修復：使用從 sessionStorage 讀取的 persistedLockedUnit 初始化 activeUnitInput，
-// 確保老師關閉並重新開啟備課介面時，單元鎖定狀態得以保留。
-const activeUnitInput = ref(persistedLockedUnit);
+// 初始化為 App.vue 傳入的 lockedUnit（已從 sessionStorage 恢復）
+const activeUnitInput = ref(props.lockedUnit);
 
-// 新增發布方法
-// 👇 Issue A 修復：sendActiveUnit 成功後同步 activeUnitInput.value 為目前被鎖定的單元，
-// 避免老師再次點擊「發布」時誤認為解除鎖定（因為 activeUnitInput 仍顯示 'all'）。
-// 我們將已鎖定的單元值保存在 sessionStorage，讓下一次掛載時得以回填。
-const handleLockUnit = async () => {
-  // 👇 Issue D：檢查 sendActiveUnit 的回傳結果，若發生錯誤則顯示提示，不讓使用者誤以為已鎖定
-  const result = await sendActiveUnit(activeUnitInput.value);
-  if (result.error) {
-    alert(`⚠️ 單元鎖定發送失敗：${result.error}`);
-    return;
-  }
-  // 👇 Issue A：同步本地狀態，並同步到 sessionStorage 以防下次掛載時遺失
-  const locked = activeUnitInput.value === 'all' ? 'all' : activeUnitInput.value;
-  activeUnitInput.value = locked;
-  if (typeof window !== 'undefined') {
-    sessionStorage.setItem('teacher_locked_unit', locked);
-  }
-  alert(`已成功鎖定學生單元：${locked}`);
+// 當 App.vue 的 lockedUnit 變化時（例如學生端同步或其他標籤頁操作），同步 UI
+watch(() => props.lockedUnit, (newUnit) => {
+  activeUnitInput.value = newUnit;
+  unitFilter.value = newUnit === 'all' ? 'all' : `unit:${newUnit}`;
+});
+
+// 新增發布方法：透過 emit 通知 App.vue 執行單元鎖定狀態機
+const handleLockUnit = () => {
+  const targetUnit = activeUnitInput.value === 'all' ? 'all' : activeUnitInput.value;
+  emit('lock-unit', targetUnit);
 };
 
 const handleShowQr = () => {
@@ -308,6 +303,15 @@ const handleSaveAndPush = async (id: string) => {
   // 若派送搶在雲端寫入前完成，學生端會拉到舊資料
   const targetQ = localQuestions.value.find(q => q.id === id);
   if (targetQ) {
+    // 🔒 單元鎖定檢查：如果當前鎖定單元，題目必須屬於該單元，避免派送錯單元題目
+    if (props.canPushQuestion) {
+      const check = props.canPushQuestion(targetQ);
+      if (!check.allowed) {
+        alert(`⚠️ 無法派送：${check.reason}`);
+        return;
+      }
+    }
+
     console.log('💾 [Teacher] 派送前先儲存題目到雲端...');
     const saved = await CloudDatabase.updateQuestion(targetQ);
     if (!saved) {

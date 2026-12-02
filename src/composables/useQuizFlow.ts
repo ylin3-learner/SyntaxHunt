@@ -8,6 +8,57 @@ import { useQuizTimer } from './useQuizTimer';
 import { useSound } from '../utils/useSound';
 import { useClassroomSync, currentTeacherId } from './useClassroomSync';
 
+// ============================================================
+// 單元鎖定狀態機 (Classroom Unit State Machine)
+// 狀態：UNLOCKED ('all') | LOCKED(unit)
+// 事件：LOCK(unit) / UNLOCK() / PUSH_QUESTION(questionId) / REMOUNT() / SYNC_STATE(activeUnit)
+// ============================================================
+
+// 從 sessionStorage 恢復鎖定狀態（REMOUNT 防護）
+const persistedLockedUnit = (() => {
+  if (typeof window === 'undefined') return 'all';
+  return sessionStorage.getItem('teacher_locked_unit') || 'all';
+})();
+
+const lockedUnit = ref<string>(persistedLockedUnit);
+
+const isUnitLocked = computed(() => lockedUnit.value !== 'all');
+
+/** 鎖定單元：同步 unitFilter、存 sessionStorage、發送 SET_ACTIVE_UNIT 給雲端 */
+const lockUnit = async (unit: string) => {
+  const targetUnit = unit === 'all' ? 'all' : unit;
+  lockedUnit.value = targetUnit;
+  // 同步題目列表過濾器
+  unitFilter.value = targetUnit === 'all' ? 'all' : `unit:${targetUnit}`;
+  // 持久化，避免介面重啟時歸零
+  if (typeof window !== 'undefined') {
+    sessionStorage.setItem('teacher_locked_unit', targetUnit);
+  }
+  // 發送到雲端，讓學生端同步
+  const { sendActiveUnit } = useClassroomSync();
+  const result = await sendActiveUnit(targetUnit);
+  if (result.error) {
+    throw new Error(result.error);
+  }
+};
+
+/** 解除單元鎖定 */
+const unlockUnit = async () => {
+  await lockUnit('all');
+};
+
+/** 檢查題目是否允許在當前鎖定單元下派送 */
+const canPushQuestion = (question: QuestionData): { allowed: boolean; reason?: string } => {
+  if (!isUnitLocked.value) return { allowed: true };
+  if (!question.unit) {
+    return { allowed: false, reason: '此題目未設定單元，無法在鎖定單元模式下派送' };
+  }
+  if (question.unit !== lockedUnit.value) {
+    return { allowed: false, reason: `此題目屬於單元「${question.unit}」，與目前鎖定單元「${lockedUnit.value}」不符` };
+  }
+  return { allowed: true };
+};
+
 /** Normalize Firestore question type to internal type system */
 function normalizeQuestionType(question: QuestionData): QuestionData {
   // Firestore stores legacy types 'sentence_build' and 'magnetic' which are not in the internal type union
@@ -409,5 +460,7 @@ export function useQuizFlow() {
     handleTimeoutNext, handlePushQuestion, handleAddTime, updateQuestionBank, persistQuestionBank,
     handleBatchQuestionImport, handleLocalSync,
     unitFilter, availableUnits, filteredQuestions, changeUnit,
+    // 單元鎖定狀態機
+    lockedUnit, isUnitLocked, lockUnit, unlockUnit, canPushQuestion,
   };
 }
