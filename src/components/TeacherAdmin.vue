@@ -1,6 +1,6 @@
 ﻿<script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import type { QuestionData } from '../rules/types';
+import type { QuestionData, Chunk } from '../rules/types';
 import { grammarChapters, getGrammarTopic } from '../rules/grammarTopics';
 import { useClassroomSync } from '../composables/useClassroomSync';
 import { autoChunk } from '../rules/autoChunk';
@@ -222,11 +222,17 @@ const updateMorphOptions = (id: string, value: string) => {
 /** Sync the morph options from form state to localQuestions */
 function syncMorphOptionsToLocal() {
   const editingId = form.value.editingId;
-  if (!editingId) return;
+if (!editingId) return;
   const idx = localQuestions.value.findIndex(q => q.id === editingId);
   if (idx !== -1) {
-    localQuestions.value[idx].options = form.value.grammarChunks[idx]?.options;
-    localQuestions.value[idx].morph_options = form.value.grammarChunks[idx]?.morph_options;
+    // 使用類型斷言，明確告訴 TypeScript grammarChunks[idx] 為 Chunk 型別
+    const chunk = form.value.grammarChunks[idx] as Chunk | undefined;
+    if (chunk?.options !== undefined) {
+      localQuestions.value[idx].options = chunk.options!;
+    }
+    if (chunk?.morph_options !== undefined) {
+      localQuestions.value[idx].morph_options = chunk.morph_options!;
+    }
   }
 }
 const updateChunkText = (id: string, value: string) => {

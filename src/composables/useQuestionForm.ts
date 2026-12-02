@@ -5,6 +5,7 @@ import { buildQuestion, type FormPayload } from "../domain/QuestionBuilder";
 import { autoChunkSmart } from "../rules/smartChunker"; // 引入剛剛建立的智慧切詞器
 
 export function useQuestionForm(emit: any, props: any) {
+  const activeUnit = ref('');
   // 1. 完整定義 FormPayload，補齊 selectedChapter 與 uiMode
   const form = ref<FormPayload>({
     questionType: "standard",

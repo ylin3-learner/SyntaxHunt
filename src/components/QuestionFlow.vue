@@ -13,6 +13,7 @@ const emit = defineEmits<{
   (event: 'batch-import', questions: QuestionData[], unit: string): void;
   (event: 'create-question-in-unit', unit: string): void;
   (event: 'back'): void;
+  (event: 'focusunit', unit: string): void;
 }>();
 
 const draggedQuestionId = ref<string | null>(null);

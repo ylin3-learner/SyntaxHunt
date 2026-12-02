@@ -48,7 +48,7 @@ const {
   handleInputSuccess, handleChunkWrongAnswer, updateQuestionBank, handleBatchQuestionImport,
   handleAddTime, handleNoticingComplete, restartGame,
   unitFilter, availableUnits, filteredQuestions, changeUnit,
-  lockedUnit, isUnitLocked, lockUnit, unlockUnit, canPushQuestion // 單元鎖定狀態機
+  lockUnit, unlockUnit, canPushQuestion // 單元鎖定狀態機（lockedUnit/isUnitLocked 由 useRealtimeSync 統一提供，避免重複宣告）
 } = quizFlow;
 
 // ---- 從 AdminAuth 解構 ----
@@ -387,7 +387,7 @@ const handleTimeoutNext = () => quizFlow.nextQuestion();
       @cancel="cancelAuth" @submit="isRegisterMode ? registerAdmin() : verifyAdmin()" />
 
     <TeacherAdmin v-if="showAdmin" :currentQuestions="questionBank" :room-code="currentRoomCode"
-      :locked-unit="lockedUnit" :is-unit-locked="isUnitLocked" :can-push-question="canPushQuestion"
+      :locked-unit="lockedUnit" :is-unit-locked="lockedUnit !== 'all'" :can-push-question="canPushQuestion"
       @update="updateQuestionBank" @batch-import="handleBatchQuestionImport" @sync-local="handleLocalSync"
       @push="handlePushQuestion" @close="showAdmin = false"
       @lock-unit="handleLockUnit" @unlock-unit="handleUnlockUnit" />

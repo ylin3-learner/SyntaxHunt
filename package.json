@@ -1,28 +1,42 @@
 {
-  "harness:fix": "node .harness/scripts/fix-hygiene.mjs",
-  "verify": "node .harness/bin/harness verify",
-  "harness:sync": "node .harness/bin/harness sync",
-  "verify:push": "npm run verify && git push",
-  "imports": {
-    "#core/*": "./core/*"
-  },
+  "name": "anime-character-hunter-lite",
+  "version": "1.0.0",
+  "type": "module",
   "scripts": {
-    "test": "npm run test:harness",
-    "verify": "node .harness/scripts/verify.mjs",
-    "verify:e2e": "node .harness/scripts/verify.mjs --e2e",
-    "sync-map": "node .harness/scripts/sync-map.mjs",
-    "test:harness": "node .harness/scripts/test-harness.mjs",
-    "validate-plan": "node .harness/scripts/validate-plan.mjs",
-    "eval": "node .harness/scripts/eval-harness.mjs",
-    "eval:diagnose": "node .harness/scripts/eval-harness.mjs --diagnose",
-    "learn": "node .harness/scripts/learn-gotcha.mjs",
-    "commit": "node .harness/scripts/safe-commit.mjs",
-    "commit:context": "node .harness/scripts/gather-commit-context.mjs",
-    "prune-rules": "node .harness/scripts/prune-rules.mjs",
-    "harness:prune": "node .harness/scripts/rule-metabolism.mjs --prune",
-    "harness:ablate": "node .harness/scripts/shadow-ablate.mjs",
-    "release": "node .harness/scripts/release.mjs",
-    "sync-push": "node .harness/scripts/git-sync.mjs",
-    "preflight": "node .harness/scripts/preflight.mjs"
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0",
+    "@types/node": "^22.20.5",
+    "@vitejs/plugin-vue": "^5.0.0",
+    "@vitest/coverage-v8": "^3.2.7",
+    "@vue/test-utils": "^2.5.1",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^18.0.10",
+    "gh-pages": "^6.3.0",
+    "jsdom": "^24.1.3",
+    "supabase": "^2.122.0",
+    "typescript": "^5.0.0",
+    "vite": "^6.0.0",
+    "vitest": "^3.2.7",
+    "vue-tsc": "^3.3.14"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.118.0",
+    "compromise": "^14.19.0",
+    "english-verbs-irregular": "^3.4.0",
+    "fastest-levenshtein": "^1.0.16",
+    "html2canvas": "^1.4.1",
+    "qrcode.vue": "^3.11.0",
+    "vue": "^3.4.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "esbuild@0.21.5": true
   }
 }

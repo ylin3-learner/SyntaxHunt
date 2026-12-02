@@ -3,7 +3,6 @@ dist/
 .env
 .DS_Store
 *.log
-lister.py
 .env.local
 .vscode/
 
@@ -13,6 +12,3 @@ lister.py
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
-.verify-state.json
-HANDOFF.md
-.cartographer/

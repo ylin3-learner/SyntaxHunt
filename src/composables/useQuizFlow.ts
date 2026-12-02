@@ -24,6 +24,8 @@ const lockedUnit = ref<string>(persistedLockedUnit);
 
 const isUnitLocked = computed(() => lockedUnit.value !== 'all');
 
+const unitFilter = ref<string>('all');
+
 /** 鎖定單元：同步 unitFilter、存 sessionStorage、發送 SET_ACTIVE_UNIT 給雲端 */
 const lockUnit = async (unit: string) => {
   const targetUnit = unit === 'all' ? 'all' : unit;
@@ -84,7 +86,6 @@ export function useQuizFlow() {
   const isClassMode = ref(false);
   const targetCount = ref(0);
   const presenceCompletedCount = ref(0);
-  const unitFilter = ref<string>('all');
 
   const { timeLeft, isTimeUp, startTimer, addTime, clearTimer } = useQuizTimer(() => { });
   const { playSuccess } = useSound();
