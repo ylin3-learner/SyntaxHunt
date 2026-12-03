@@ -285,15 +285,15 @@ export function useQuizFlow() {
       // but without going through the stage sequence (since chunk only has ['preview'])
       playSuccess();
       trackCompleted();
-      
+
       console.log('[DEBUG] chunk handlePreviewSuccess: currentIndex:', currentIndex.value, 'filteredLength:', filteredQuestions.value.length);
       console.log('[DEBUG] chunk handlePreviewSuccess: enabledStages:', getEnabledStages.value);
       console.log('[DEBUG] chunk handlePreviewSuccess: isClassMode:', isClassMode.value);
-      
+
       if (completedCount.value <= currentIndex.value) completedCount.value = currentIndex.value + 1;
-      
+
       if (currentIndex.value < filteredQuestions.value.length - 1) {
-        currentIndex.value++; 
+        currentIndex.value++;
         checkAndSetInitialStage();
         console.log('[DEBUG] chunk handlePreviewSuccess: advanced to next question, new index:', currentIndex.value);
       } else {
@@ -389,12 +389,12 @@ export function useQuizFlow() {
 
     localStorage.setItem('custom_questions', JSON.stringify(questions));
 
-  // 【設計變更】結束測驗時不自動寫入雲端題庫
-  // 避免跨角色污染（學生端結束測驗不應該寫入老師的題庫）
-  // 若需要儲存，請改為明確呼叫 saveQuestionsBatch 或使用後台「儲存題庫」按鈕
-  
-  // 僅將題目存在 localStorage 作為本地紀錄，不寫入雲端
-  return true;
+    // 【設計變更】結束測驗時不自動寫入雲端題庫
+    // 避免跨角色污染（學生端結束測驗不應該寫入老師的題庫）
+    // 若需要儲存，請改為明確呼叫 saveQuestionsBatch 或使用後台「儲存題庫」按鈕
+
+    // 僅將題目存在 localStorage 作為本地紀錄，不寫入雲端
+    return true;
   };
 
   const handleBatchQuestionImport = async (questions: QuestionData[]) => {
@@ -426,10 +426,19 @@ export function useQuizFlow() {
       return;
     }
 
-    // 🔑 只有非老師主動派題時才自動切換單元過濾器（避免老師派題觸發單元 reset）
-    if (!options?.isTeacherAction && unitFilter.value !== 'all' && targetQ.unit !== unitFilter.value) {
-      unitFilter.value = targetQ.unit || 'all';
+    // 
+    // 學生端修復：當接收推播的題目時，確保單元過濾器與題目一致
+    // 這可以避免 student currentIndex 相對於完整題庫，而 teacher currentIndex 相對於過濾後題庫
+    // 導致的索引偏移問題（如 idx(student) = idx(teacher) + 2）
+    //
+    if (!options?.isTeacherAction && unitFilter.value === 'all' && targetQ.unit) {
+      // 學生端預設為 'all'，接收新題目時切換到題目所屬單元
+      unitFilter.value = targetQ.unit;
+    } else if (!options?.isTeacherAction && unitFilter.value !== 'all' && targetQ.unit && targetQ.unit !== unitFilter.value) {
+      // 學生端已設定單元，但與題目單元不同時，切換單元
+      unitFilter.value = targetQ.unit;
     }
+    // 對於老師主動派題，保持 unitFilter 不變，避免觸發單元重置行為
     const idx = filteredQuestions.value.findIndex(q => q.id === id);
     if (idx !== -1) {
       currentIndex.value = idx;
