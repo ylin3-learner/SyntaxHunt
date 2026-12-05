@@ -2,6 +2,7 @@
 import { useQuizFlow } from './useQuizFlow';
 import { CloudDatabase } from '../services/CloudDatabase';
 import { currentTeacherId } from './useClassroomSync';
+import type { QuestionData } from '../rules/types';
 
 export function useRealtimeSync(
     quizFlow: ReturnType<typeof useQuizFlow>,
@@ -10,7 +11,7 @@ export function useRealtimeSync(
     const {
         isClassMode, targetCount, currentQuestion, currentIndex, questionBank,
         checkAndSetInitialStage, trackAnswering, presenceCompletedCount,
-        startTimer, clearTimer, changeUnit, fixAntecedentNumbers // 解構出 changeUnit
+        startTimer, clearTimer, changeUnit, fixAntecedentNumbers, filteredQuestions // 解構出 changeUnit、filteredQuestions
     } = quizFlow;
 
     const lockedUnit = ref<string>('all'); // 新增：紀錄目前被鎖定的單元
@@ -43,7 +44,7 @@ export function useRealtimeSync(
             if (targetId) {
                 const isSameQuestion = currentQuestion.value?.id === targetId;
 
-                if (isSameQuestion && currentTeacherId.value) {
+                    if (isSameQuestion && currentTeacherId.value) {
                     // ✅ 相同題目 ID 重推：只拉取「單一題目」，避免 Read Storm
                     console.log(`📡 [Realtime] 相同題目 ${targetId} 重推，僅拉取單題...`);
                     const freshQ = await CloudDatabase.fetchQuestionById(targetId, currentTeacherId.value);
@@ -52,6 +53,15 @@ export function useRealtimeSync(
                         if (idx !== -1) {
                             questionBank.value[idx] = freshQ;
                             questionBank.value = [...questionBank.value]; // 觸發 reactivity
+                        }
+                        // 同步更新 currentIndex 到 filteredQuestions 中的正確位置
+                        const filteredIdx = filteredQuestions.value.findIndex((q: QuestionData) => q.id === targetId);
+                        console.log(`[DEBUG Realtime] same question targetId=${targetId}, filteredIdx=${filteredIdx}`);
+                        if (filteredIdx !== -1) {
+                            currentIndex.value = filteredIdx;
+                            console.log(`[DEBUG Realtime] set currentIndex=${currentIndex.value} (same question)`);
+                            checkAndSetInitialStage();
+                            trackAnswering();
                         }
                     } else {
                         // 風險 4：拉取失敗時給予溫和提示，不讓畫面變空白
@@ -75,9 +85,12 @@ export function useRealtimeSync(
                     }
 
                     if (targetQ) {
-                        const idx = questionBank.value.findIndex(q => q.id === targetId);
+                        // 修復：使用 filteredQuestions 而非 questionBank，確保與老師端索引一致
+                        const idx = filteredQuestions.value.findIndex((q: QuestionData) => q.id === targetId);
+                        console.log(`[DEBUG Realtime] targetId=${targetId}, filteredQuestions.length=${filteredQuestions.value.length}, idx=${idx}`);
                         if (idx !== -1) {
                             currentIndex.value = idx;
+                            console.log(`[DEBUG Realtime] set currentIndex=${currentIndex.value}`);
                             checkAndSetInitialStage();
                             trackAnswering();
                         }
