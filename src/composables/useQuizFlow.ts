@@ -30,8 +30,8 @@ const unitFilter = ref<string>('all');
 const lockUnit = async (unit: string) => {
   const targetUnit = unit === 'all' ? 'all' : unit;
   lockedUnit.value = targetUnit;
-  // 同步題目列表過濾器
-  unitFilter.value = targetUnit === 'all' ? 'all' : `unit:${targetUnit}`;
+  // 同步題目列表過濾器 — 始終使用單元名稱，確保老師/學生端格式一致
+  unitFilter.value = targetUnit;
   // 持久化，避免介面重啟時歸零
   if (typeof window !== 'undefined') {
     sessionStorage.setItem('teacher_locked_unit', targetUnit);

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useQuizFlow } from '../src/composables/useQuizFlow';
 import { CloudDatabase } from '../src/services/CloudDatabase';
+import type { QuestionData } from '../src/rules/types';
 
 // Mock CloudDatabase
 vi.mock('../src/services/CloudDatabase', () => ({
@@ -93,5 +94,68 @@ describe('useQuizFlow handlePushQuestion', () => {
     
     // 應不拋出錯誤，只記錄 console.error
     expect(quizFlow.currentIndex.value).toBe(0); // 保持原狀
+  });
+  // ============================================================
+  // 單元過濾與索引一致性測試 (修復索引偏移問題)
+  // ============================================================
+
+  describe('unit filter consistency (teacher vs student)', () => {
+    const fullQuestionBank: QuestionData[] = [
+      { id: 'q1', type: 'standard', targetNoun: 'Apple', antecedent: { noun: 'Apple', number: 'singular', person: 'person' }, unit: 'Grade 9 - Unit 5' },
+      { id: 'q2', type: 'standard', targetNoun: 'Banana', antecedent: { noun: 'Banana', number: 'singular', person: 'person' }, unit: 'Grade 9 - Unit 5' },
+      { id: 'q3', type: 'standard', targetNoun: 'Cat', antecedent: { noun: 'Cat', number: 'singular', person: 'person' }, unit: 'Grade 9 - Unit 5' },
+      { id: 'q4', type: 'standard', targetNoun: 'Dog', antecedent: { noun: 'Dog', number: 'singular', person: 'person' }, unit: 'Grade 9 - Unit 5' },
+      { id: 'q5', type: 'standard', targetNoun: 'Elephant', antecedent: { noun: 'Elephant', number: 'singular', person: 'person' }, unit: 'Grade 9 - Unit 6' },
+    ];
+
+    beforeEach(() => {
+      quizFlow.questionBank.value = [...fullQuestionBank];
+    });
+
+    it('teacher lockUnit should filter questions correctly by unit name', async () => {
+      await quizFlow.lockUnit('Grade 9 - Unit 5');
+      expect(quizFlow.filteredQuestions.value.length).toBe(4);
+      expect(quizFlow.filteredQuestions.value.map(q => q.id)).toEqual(['q1', 'q2', 'q3', 'q4']);
+      expect(quizFlow.unitFilter.value).toBe('Grade 9 - Unit 5');
+    });
+
+    it('teacher currentIndex should match filteredQuestions index for q4', async () => {
+      quizFlow.unitFilter.value = 'Grade 9 - Unit 5';
+      await quizFlow.handlePushQuestion('q4', { isTeacherAction: true });
+      expect(quizFlow.currentIndex.value).toBe(3);
+      expect(quizFlow.unitFilter.value).toBe('Grade 9 - Unit 5');
+    });
+
+    it('student should have same index as teacher when receiving q4 push', async () => {
+      quizFlow.questionBank.value = [...fullQuestionBank];
+      quizFlow.unitFilter.value = 'Grade 9 - Unit 5';
+
+      await quizFlow.handlePushQuestion('q4', { isTeacherAction: true });
+      const teacherIndex = quizFlow.currentIndex.value;
+      expect(teacherIndex).toBe(3);
+
+      const studentFlow = useQuizFlow();
+      studentFlow.questionBank.value = [...fullQuestionBank];
+      studentFlow.unitFilter.value = 'all';
+
+      await studentFlow.handlePushQuestion('q4');
+      expect(studentFlow.unitFilter.value).toBe('Grade 9 - Unit 5');
+      expect(studentFlow.currentIndex.value).toBe(teacherIndex);
+    });
+
+    it('student receiving question from different unit should switch unitFilter and match index', async () => {
+      quizFlow.questionBank.value = [...fullQuestionBank];
+      quizFlow.unitFilter.value = 'Grade 9 - Unit 6';
+
+      await quizFlow.handlePushQuestion('q4');
+      expect(quizFlow.unitFilter.value).toBe('Grade 9 - Unit 5');
+      expect(quizFlow.currentIndex.value).toBe(3);
+    });
+
+    it('filteredQuestions should NOT be empty when unitFilter matches unit name', async () => {
+      quizFlow.unitFilter.value = 'Grade 9 - Unit 5';
+      expect(quizFlow.filteredQuestions.value.length).toBeGreaterThan(0);
+      expect(quizFlow.filteredQuestions.value.length).toBe(4);
+    });
   });
 });
