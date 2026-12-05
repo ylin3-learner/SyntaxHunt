@@ -32,6 +32,7 @@ const lockUnit = async (unit: string) => {
   lockedUnit.value = targetUnit;
   // 同步題目列表過濾器 — 始終使用單元名稱，確保老師/學生端格式一致
   unitFilter.value = targetUnit;
+  console.log(`[DEBUG lockUnit] targetUnit=${targetUnit}, unitFilter=${unitFilter.value}, lockedUnit=${lockedUnit.value}`);
   // 持久化，避免介面重啟時歸零
   if (typeof window !== 'undefined') {
     sessionStorage.setItem('teacher_locked_unit', targetUnit);
@@ -351,20 +352,24 @@ export function useQuizFlow() {
   const changeUnit = (newUnit: string) => {
     unitFilter.value = newUnit;
     currentIndex.value = 0;
+    console.log(`[DEBUG changeUnit] newUnit=${newUnit}, unitFilter=${unitFilter.value}, currentIndex=0`);
     checkAndSetInitialStage();
   };
 
   const updateQuestionBank = async (updatedQuestions: QuestionData[]) => {
-    const currentIdx = currentIndex.value;
+    // 記住當前顯示的題目 ID，以便在題庫更新後正確定位
+    const currentQId = currentQuestion.value.id;
     // Normalize Firestore types (sentence_build, magnetic) to internal types
     questionBank.value = updatedQuestions.map(normalizeQuestionType);
     fixAntecedentNumbers();
     showSummary.value = false;
 
-    if (currentIdx >= filteredQuestions.value.length) {
-      currentIndex.value = Math.max(0, filteredQuestions.value.length - 1);
+    // 在新的 filteredQuestions 中尋找相同題目的索引，而非沿用舊索引
+    const newIdx = filteredQuestions.value.findIndex(q => q.id === currentQId);
+    if (newIdx !== -1) {
+      currentIndex.value = newIdx;
     } else {
-      currentIndex.value = currentIdx;
+      currentIndex.value = Math.max(0, filteredQuestions.value.length - 1);
     }
     checkAndSetInitialStage();
     const success = await persistQuestionBank(updatedQuestions);
@@ -405,7 +410,13 @@ export function useQuizFlow() {
   };
 
   const handleLocalSync = (updatedQuestions: QuestionData[]) => {
+    const currentQId = currentQuestion.value.id;
     questionBank.value = updatedQuestions;
+    // 同步後在新的 filteredQuestions 中重新定位當前題目
+    const newIdx = filteredQuestions.value.findIndex(q => q.id === currentQId);
+    if (newIdx !== -1) {
+      currentIndex.value = newIdx;
+    }
   };
 
   const handlePushQuestion = async (id: string, options?: { isTeacherAction?: boolean }) => {
@@ -440,8 +451,11 @@ export function useQuizFlow() {
     }
     // 對於老師主動派題，保持 unitFilter 不變，避免觸發單元重置行為
     const idx = filteredQuestions.value.findIndex(q => q.id === id);
+    // Debug: trace index calculation
+    console.log(`[DEBUG handlePushQuestion] id=${id}, isTeacherAction=${options?.isTeacherAction}, unitFilter=${unitFilter.value}, targetQ.unit=${targetQ.unit}, filteredQuestions.length=${filteredQuestions.value.length}, idx=${idx}`);
     if (idx !== -1) {
       currentIndex.value = idx;
+      console.log(`[DEBUG handlePushQuestion] set currentIndex=${currentIndex.value}`);
       checkAndSetInitialStage();
       trackAnswering();
 
