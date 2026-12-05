@@ -12,3 +12,11 @@ dist/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Transpiled JavaScript from TypeScript source (do not commit)
+src/**/*.js
+tests/**/*.js
+
+# Temporary/backup files
+*.ts.new
+*.js.new
