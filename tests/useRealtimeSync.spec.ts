@@ -37,8 +37,14 @@ describe('useRealtimeSync', () => {
       currentQuestion: ref({ id: 'q1' }),
       currentIndex: ref(0),
       questionBank: ref([
-        { id: 'q1', type: 'standard', text: 'old data' },
-        { id: 'q2', type: 'standard', text: 'other' },
+        { id: 'q1', type: 'standard', text: 'old data', unit: 'Unit A' },
+        { id: 'q2', type: 'standard', text: 'other', unit: 'Unit B' },
+        { id: 'q3', type: 'standard', text: 'unit A question', unit: 'Unit A' },
+        { id: 'q4', type: 'standard', text: 'unit B question', unit: 'Unit B' },
+      ]),
+      filteredQuestions: ref([
+        { id: 'q1', type: 'standard', text: 'old data', unit: 'Unit A' },
+        { id: 'q3', type: 'standard', text: 'unit A question', unit: 'Unit A' },
       ]),
       checkAndSetInitialStage: vi.fn(),
       trackAnswering: vi.fn(),
@@ -179,5 +185,94 @@ describe('useRealtimeSync', () => {
     expect(realtimeNotice.value).toBe('連線不穩，暫時無法更新題目，請重新整理頁面。');
     expect(quizFlow.currentIndex.value).toBe(0);
     expect(quizFlow.checkAndSetInitialStage).not.toHaveBeenCalled();
+  });
+
+  // ============================================================
+  // 索引一致性回歸測試 (使用 filteredQuestions 而非 questionBank)
+  // ============================================================
+
+  it('不同 ID 推播：使用 filteredQuestions 索引而非 questionBank 索引，確保與老師端一致', async () => {
+    // questionBank 有 4 題，filteredQuestions 只有 2 題 (Unit A)
+    // q3 在 questionBank 中索引為 2，但在 filteredQuestions 中索引為 1
+    // 如果錯誤地使用 questionBank.findIndex()，會得到 2 (與老師端不一致)
+    // 正確做法：使用 filteredQuestions.findIndex()，得到 1
+
+    cloudDatabaseMock.fetchQuestions.mockResolvedValue([
+      { id: 'q1', type: 'standard', text: 'old data', unit: 'Unit A' },
+      { id: 'q2', type: 'standard', text: 'other', unit: 'Unit B' },
+      { id: 'q3', type: 'standard', text: 'unit A question', unit: 'Unit A' },
+      { id: 'q4', type: 'standard', text: 'unit B question', unit: 'Unit B' },
+    ]);
+
+    const realtimeNotice = ref('');
+    const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
+
+    await handleRealtimeEvent('SYNC_STATE', {
+      id: 'q3',
+      timerEndTime: null,
+      isClassMode: false,
+      targetCount: 10,
+      activeUnit: 'Unit A',
+    });
+
+    // 驗證使用 filteredQuestions 索引 (1)，不是 questionBank 索引 (2)
+    expect(quizFlow.currentIndex.value).toBe(1);
+    expect(quizFlow.currentIndex.value).toBe(quizFlow.filteredQuestions.value.findIndex((q: any) => q.id === 'q3'));
+    expect(quizFlow.checkAndSetInitialStage).toHaveBeenCalled();
+    expect(quizFlow.trackAnswering).toHaveBeenCalled();
+  });
+
+  it('相同 ID 重推：使用 filteredQuestions 重新定位 currentIndex', async () => {
+    // 先將 currentIndex 設為 q3 (在 filteredQuestions 中索引為 1)
+    quizFlow.currentIndex.value = 1;
+    quizFlow.currentQuestion.value = { id: 'q3' };
+
+    cloudDatabaseMock.fetchQuestionById.mockResolvedValue({ id: 'q3', type: 'standard', text: 'updated', unit: 'Unit A' });
+
+    const realtimeNotice = ref('');
+    const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
+
+    await handleRealtimeEvent('SYNC_STATE', {
+      id: 'q3',
+      timerEndTime: null,
+      isClassMode: false,
+      targetCount: 10,
+      activeUnit: 'Unit A',
+    });
+
+    // currentIndex 應該透過 filteredQuestions 重新定位為 1
+    expect(quizFlow.currentIndex.value).toBe(1);
+    expect(quizFlow.trackAnswering).toHaveBeenCalled();
+    expect(quizFlow.checkAndSetInitialStage).toHaveBeenCalled();
+  });
+
+  it('student-teacher index consistency: same filteredQuestions length produces same index', async () => {
+    // 模擬老師端：filteredQuestions 有 2 題，q3 在索引 1
+    // 模擬學生端：相同的 filteredQuestions，q3 也應該在索引 1
+    // 如果錯誤地使用 questionBank (4題)，q3 索引會是 2
+
+    cloudDatabaseMock.fetchQuestions.mockResolvedValue([
+      { id: 'q1', type: 'standard', text: 'q1', unit: 'Unit A' },
+      { id: 'q2', type: 'standard', text: 'q2', unit: 'Unit B' },
+      { id: 'q3', type: 'standard', text: 'q3', unit: 'Unit A' },
+      { id: 'q4', type: 'standard', text: 'q4', unit: 'Unit B' },
+    ]);
+
+    const realtimeNotice = ref('');
+    const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
+
+    await handleRealtimeEvent('SYNC_STATE', {
+      id: 'q3',
+      timerEndTime: null,
+      isClassMode: false,
+      targetCount: 10,
+      activeUnit: 'Unit A',
+    });
+
+    // filteredQuestions 長度為 2，q3 在其中索引為 1
+    expect(quizFlow.filteredQuestions.value.length).toBe(2);
+    expect(quizFlow.currentIndex.value).toBe(1);
+    // 絕對不能是 questionBank 索引 2
+    expect(quizFlow.currentIndex.value).not.toBe(2);
   });
 });

@@ -159,3 +159,108 @@ describe('useQuizFlow handlePushQuestion', () => {
     });
   });
 });
+
+// ============================================================
+// updateQuestionBank 索引修復測試 (防止索引漂移)
+// ============================================================
+
+describe('updateQuestionBank index fix', () => {
+  let quizFlow: ReturnType<typeof useQuizFlow>;
+
+  const questionBank: QuestionData[] = [
+    { id: 'q1', type: 'standard', targetNoun: 'Apple', antecedent: { noun: 'Apple', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+    { id: 'q2', type: 'standard', targetNoun: 'Banana', antecedent: { noun: 'Banana', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+    { id: 'q3', type: 'standard', targetNoun: 'Cat', antecedent: { noun: 'Cat', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+    { id: 'q4', type: 'standard', targetNoun: 'Dog', antecedent: { noun: 'Dog', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+  ];
+
+  beforeEach(() => {
+    quizFlow = useQuizFlow();
+    quizFlow.questionBank.value = [...questionBank];
+    quizFlow.unitFilter.value = 'Unit 1';
+  });
+
+  it('updateQuestionBank should preserve currentIndex by finding question ID in new filteredQuestions', async () => {
+    // 先將 currentIndex 設為 q3 (在 Unit 1 過濾後索引為 1)
+    await quizFlow.handlePushQuestion('q3', { isTeacherAction: true });
+    expect(quizFlow.currentIndex.value).toBe(1);
+
+    // 題庫更新：q2 移到 Unit 1，q3 移到 Unit 2 (順序變了)
+    const newQuestions: QuestionData[] = [
+      { id: 'q1', type: 'standard', targetNoun: 'Apple', antecedent: { noun: 'Apple', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+      { id: 'q2', type: 'standard', targetNoun: 'Banana', antecedent: { noun: 'Banana', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+      { id: 'q3', type: 'standard', targetNoun: 'Cat', antecedent: { noun: 'Cat', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+      { id: 'q4', type: 'standard', targetNoun: 'Dog', antecedent: { noun: 'Dog', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+    ];
+
+    await quizFlow.updateQuestionBank(newQuestions);
+
+    // q3 現在在 Unit 2，不在 Unit 1 的 filteredQuestions 中
+    // 應該回退到最後一個有效索引
+    expect(quizFlow.filteredQuestions.value.length).toBe(2); // q1, q2 in Unit 1
+    expect(quizFlow.currentIndex.value).toBe(Math.max(0, quizFlow.filteredQuestions.value.length - 1));
+  });
+
+  it('updateQuestionBank should find same question ID in new filteredQuestions when order changes', async () => {
+    quizFlow.unitFilter.value = 'Unit 1';
+    expect(quizFlow.filteredQuestions.value.map(q => q.id)).toEqual(['q1', 'q3']);
+
+    // 將 currentIndex 設為 q3 (索引 1)
+    await quizFlow.handlePushQuestion('q3', { isTeacherAction: true });
+    expect(quizFlow.currentIndex.value).toBe(1);
+
+    // 題庫更新：順序改變，q1 和 q3 都在 Unit 1，但順序反轉
+    const newQuestions: QuestionData[] = [
+      { id: 'q3', type: 'standard', targetNoun: 'Cat', antecedent: { noun: 'Cat', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+      { id: 'q1', type: 'standard', targetNoun: 'Apple', antecedent: { noun: 'Apple', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+      { id: 'q2', type: 'standard', targetNoun: 'Banana', antecedent: { noun: 'Banana', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+      { id: 'q4', type: 'standard', targetNoun: 'Dog', antecedent: { noun: 'Dog', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+    ];
+
+    await quizFlow.updateQuestionBank(newQuestions);
+
+    // q3 應該在新的 filteredQuestions 中索引為 0 (因為順序反轉了)
+    expect(quizFlow.filteredQuestions.value.map(q => q.id)).toEqual(['q3', 'q1']);
+    expect(quizFlow.currentIndex.value).toBe(0); // q3 現在在索引 0，不是舊的索引 1
+  });
+});
+
+// ============================================================
+// handleLocalSync 索引修復測試
+// ============================================================
+
+describe('handleLocalSync index fix', () => {
+  let quizFlow: ReturnType<typeof useQuizFlow>;
+
+  const questionBank: QuestionData[] = [
+    { id: 'q1', type: 'standard', targetNoun: 'Apple', antecedent: { noun: 'Apple', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+    { id: 'q2', type: 'standard', targetNoun: 'Banana', antecedent: { noun: 'Banana', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+    { id: 'q3', type: 'standard', targetNoun: 'Cat', antecedent: { noun: 'Cat', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+  ];
+
+  beforeEach(() => {
+    quizFlow = useQuizFlow();
+    quizFlow.questionBank.value = [...questionBank];
+    quizFlow.unitFilter.value = 'Unit 1';
+  });
+
+  it('handleLocalSync should re-calibrate currentIndex after questionBank sync', async () => {
+    // 先將 currentIndex 設為 q3 (在 Unit 1 過濾後索引為 1)
+    await quizFlow.handlePushQuestion('q3', { isTeacherAction: true });
+    expect(quizFlow.currentIndex.value).toBe(1);
+
+    // 同步新題庫：q2 移到 Unit 1，q3 移到 Unit 2
+    const newQuestions: QuestionData[] = [
+      { id: 'q1', type: 'standard', targetNoun: 'Apple', antecedent: { noun: 'Apple', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+      { id: 'q2', type: 'standard', targetNoun: 'Banana', antecedent: { noun: 'Banana', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+      { id: 'q3', type: 'standard', targetNoun: 'Cat', antecedent: { noun: 'Cat', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+    ];
+
+    quizFlow.handleLocalSync(newQuestions);
+
+    // q3 不再在 Unit 1 的 filteredQuestions 中，currentIndex 應該重新定位
+    expect(quizFlow.filteredQuestions.value.length).toBe(2); // q1, q2 in Unit 1
+    // currentIndex 應該被重新計算，不再是舊的 1 (指向 q2 而不是 q3)
+    expect(quizFlow.currentIndex.value).toBeLessThan(quizFlow.filteredQuestions.value.length);
+  });
+});
