@@ -61,16 +61,34 @@ class FakeChannel {
   private wireBC() {
     const ch = getBC();
     if (!ch) return;
-    ch.onmessage = (ev: MessageEvent) => {
+    ch.addEventListener('message', (ev: MessageEvent) => {
       const msg = ev.data ?? {};
       if (msg.type === 'state') {
         let prev: E2EState;
         try { prev = structuredClone(getState()); } catch { prev = getState(); }
-        (globalThis as any).__E2E_STATE__ = msg.state;
-        const next = msg.state as E2EState;
+        // Stale-delivery guard: a late Node-side bridge delivery (older
+        // updated_at) must not revert a fresher in-page write (e.g. the
+        // teacher tablet's own push) back to the previous question.
+        const incoming = msg.state as E2EState;
+        for (const row of incoming.classroom_state ?? []) {
+          const local = prev.classroom_state.find((r: Row) => r.teacher_id === row.teacher_id);
+          if (local && String(row.updated_at ?? '') < String(local.updated_at ?? '')) {
+            const idx = incoming.classroom_state.indexOf(row);
+            incoming.classroom_state[idx] = { ...row, current_question_id: local.current_question_id, updated_at: local.updated_at };
+          }
+        }
+        (globalThis as any).__E2E_STATE__ = incoming;
+        const next = incoming;
         for (const row of next.classroom_state) {
           const old = prev.classroom_state.find((r: Row) => r.teacher_id === row.teacher_id);
-          const changed = !old || JSON.stringify(old) !== JSON.stringify(row);
+          // Presence writes are NOT DB row changes: comparing raw rows would
+          // fire a spurious UPDATE on every track(), making every client
+          // re-fetch/re-mount the current question (wiping in-progress answers).
+          const stripPresence = (r: Row) => {
+            const { __presenceKey: _k, __presencePayload: _p, __presenceByKey: _by, ...rest } = r;
+            return rest;
+          };
+          const changed = !old || JSON.stringify(stripPresence(old)) !== JSON.stringify(stripPresence(row));
           if (changed && !this.closed) {
             this.fire('postgres_changes', { eventType: 'UPDATE', new: row, old: old ?? {} }, 'classroom_state');
           }
@@ -81,7 +99,7 @@ class FakeChannel {
       } else if (msg.type === 'presence' && !this.closed) {
         this.firePresence();
       }
-    };
+    });
   }
   private firePresence() {
     this.fire('presence', { presenceState: this.presenceState() }, undefined);
@@ -105,6 +123,9 @@ class FakeChannel {
           row = { teacher_id: teacherId, room_code: null, current_question_id: null, timer_end_time: null, is_class_mode: false, target_count: 0, active_unit: null };
           state.classroom_state.push(row);
         }
+        // Presence is per presence-key (Supabase semantics): one client's
+        // track() must NOT clobber another client's payload. Store a map.
+        row.__presenceByKey = { ...(row.__presenceByKey ?? {}), [this.presenceKey]: payload };
         row.__presenceKey = this.presenceKey;
         row.__presencePayload = payload;
       }
@@ -121,8 +142,10 @@ class FakeChannel {
     const state = getState();
     const result: Record<string, any[]> = {};
     for (const r of state.classroom_state) {
-      if (`classroom_sync_${r.teacher_id}` === this.topic && r.__presenceKey) {
-        result[r.__presenceKey] = [{ ...(r.__presencePayload ?? { status: 'answering' }) }];
+      if (`classroom_sync_${r.teacher_id}` !== this.topic) continue;
+      const byKey = r.__presenceByKey ?? (r.__presenceKey ? { [r.__presenceKey]: r.__presencePayload } : {});
+      for (const [key, payload] of Object.entries<any>(byKey)) {
+        result[key] = [{ ...(payload ?? { status: 'answering' }) }];
       }
     }
     return result;
