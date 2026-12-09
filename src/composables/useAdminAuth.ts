@@ -97,9 +97,11 @@ export function useAdminAuth() {
     }
   };
 
-  const logoutAdmin = () => {
+  const logoutAdmin = async () => {
     if (confirm('確定要登出教師模式嗎？')) {
+      await supabase.auth.signOut().catch(() => undefined);
       isAdminAuthenticated.value = false;
+      currentTeacherId.value = '';
       sessionStorage.removeItem('admin_auth');
     }
   };

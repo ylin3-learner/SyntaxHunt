@@ -34,7 +34,8 @@ export default defineConfig({
 
   webServer: {
     // 無論本地還是 CI，一律使用 dev 模式，保證 base 路徑絕對是 '/'
-    command: 'npm run dev',
+    // --mode test 啟用 vite.config.ts 中的 E2E Supabase alias
+    command: 'npm run dev -- --mode test --port 5173 --strictPort',
     url: 'http://localhost:5173',
     reuseExistingServer: !ci,
     timeout: 120 * 1000,
