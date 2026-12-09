@@ -58,7 +58,7 @@ const {
 } = adminAuth;
 
 // ---- 從 RoomEntry 解構 ----
-const { roomCodeInput, joinError, isJoining, showRoomEntry, handleJoinRoom, initializeRoom, leaveCurrentRoom: leaveRoomEntry } = roomEntry;
+const { roomCodeInput, joinError, isJoining, showRoomEntry, hasActiveRoom, handleJoinRoom, initializeRoom, openRoomEntry, closeRoomEntry, leaveCurrentRoom: leaveRoomEntry } = roomEntry;
 
 // ---- 本地狀態 ----
 const showAdmin = ref(false);
@@ -145,6 +145,21 @@ const handleManualJoinRoom = async () => {
   }
 };
 
+// 老師登入成功後（出題介面入口）：以登入身分重新解析自己的房間並載入其題庫。
+// 順序為「先判身分（登入）→ 後接 room 流程」，不再要求老師手動輸入班級碼。
+const handlePostLoginRoom = async (teacherId: string) => {
+  if (!teacherId) return;
+  const activeTeacherId = await initializeRoom(classroomTeacherId, studentId, handleRealtimeEvent, teacherId);
+  await loadQuestionsForTeacher(activeTeacherId ?? teacherId);
+};
+
+const handleStudentJoinRoom = () => openRoomEntry();
+
+const handleStudentLeaveRoom = async () => {
+  leaveRoomEntry();
+  await loadQuestionsForTeacher(null);
+};
+
 onMounted(async () => {
   document.addEventListener('pointerup', handleGlobalInteraction);
 
@@ -153,8 +168,13 @@ onMounted(async () => {
     sessionStorage.setItem('seat_code', seatCode.value);
   }
 
-  // URL ?room= 優先於分頁暫存身分；成功解析後保留參數，題庫與 Realtime 共用同一教師 ID。
-  const activeTeacherId = await initializeRoom(classroomTeacherId, studentId, handleRealtimeEvent);
+  // 先判身分，後接 room 流程：room code 是老師專屬概念，不再無條件要求輸入。
+  // - 已登入（老師）：以登入身分解析自己的房間（URL room > 已存房間 > 查 backend）。
+  // - 未登入（學生）：URL ?room=（QR）或已存房間才自動加入；否則直接進本地練習，
+  //   學生可由 header「加入班級」按鈕主動開啟輸入框。
+  adminAuth.onLoginSuccess(handlePostLoginRoom);
+  const authedTeacherId = isAdminAuthenticated.value ? currentTeacherId.value || sessionStorage.getItem('teacher_id') || '' : '';
+  const activeTeacherId = await initializeRoom(classroomTeacherId, studentId, handleRealtimeEvent, authedTeacherId);
   await loadQuestionsForTeacher(activeTeacherId);
 });
 
@@ -320,6 +340,16 @@ const handleTimeoutNext = () => quizFlow.nextQuestion();
               <span class="btn-icon">🚪</span> <span class="btn-text">登出教師</span>
             </button>
           </template>
+          <template v-else-if="hasActiveRoom">
+            <button class="btn btn-leave-room" data-testid="leave-room-button" @click="handleStudentLeaveRoom">
+              <span class="btn-icon">🚪</span> <span class="btn-text">離開班級</span>
+            </button>
+          </template>
+          <template v-else>
+            <button class="btn btn-join-room" data-testid="join-room-open-button" @click="handleStudentJoinRoom">
+              <span class="btn-icon">🏫</span> <span class="btn-text">加入班級</span>
+            </button>
+          </template>
           <button class="btn btn-analytics" @click="handleOpenAnalytics">
             <span class="btn-icon">📊</span> <span class="btn-text">數據分析</span>
           </button>
@@ -346,6 +376,10 @@ const handleTimeoutNext = () => quizFlow.nextQuestion();
         <p v-if="joinError" class="room-entry-error" role="alert">{{ joinError }}</p>
         <button class="btn-primary room-entry-button" data-testid="join-room-button" type="submit" :disabled="isJoining">
           {{ isJoining ? '加入中...' : '加入班級' }}
+        </button>
+        <button class="btn-secondary room-entry-close" data-testid="close-room-entry-button" type="button"
+          @click="closeRoomEntry">
+          先自行練習
         </button>
       </form>
     </div>
@@ -571,6 +605,21 @@ header h1 {
 .btn-analytics {
   background: #ab47bc;
   border-bottom: 4px solid #8e24aa;
+}
+
+.btn-join-room {
+  background: #42a5f5;
+  border-bottom: 4px solid #1e88e5;
+}
+
+.btn-leave-room {
+  background: #ef5350;
+  border-bottom: 4px solid #c62828;
+}
+
+.room-entry-close {
+  width: 100%;
+  margin-top: 10px;
 }
 
 .instruction-banner {

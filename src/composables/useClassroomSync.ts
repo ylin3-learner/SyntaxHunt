@@ -184,6 +184,25 @@ export function useClassroomSync() {
         }
     };
 
+    // 老師登入後以自己的 teacher_id 查自己的 room_code（room 在首次推送時由 Edge Function 建立）；
+    // 查得到時同步寫入 currentRoomCode，讓 QrCodeModal 立即可用正確的班級碼。
+    const findRoomCodeByTeacherId = async (teacherId: string) => {
+        if (!teacherId) return null;
+        try {
+            const { data, error } = await supabase
+                .from('classroom_state')
+                .select('room_code')
+                .eq('teacher_id', teacherId)
+                .maybeSingle();
+
+            if (error || !data?.room_code) return null;
+            currentRoomCode.value = data.room_code;
+            return data.room_code as string;
+        } catch (err) {
+            return null;
+        }
+    };
+
     const leaveRoom = () => {
         if (channel) { supabase.removeChannel(channel); channel = null; }
         reportSyncError = null;
@@ -200,6 +219,7 @@ export function useClassroomSync() {
         updateClassMode,
         sendActiveUnit,
         leaveRoom,
-        findTeacherByRoomCode
+        findTeacherByRoomCode,
+        findRoomCodeByTeacherId
     };
 }

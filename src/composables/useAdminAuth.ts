@@ -13,6 +13,12 @@ export function useAdminAuth() {
   const isRegisterMode = ref(false); // 新增：切換登入/註冊模式
 
   let pendingShowRef: Ref<boolean> | null = null;
+  // 身分流程的官方進入點：登入/註冊成功後回呼，由 App 注入「以老師身分
+  // 解析自己的房間」邏輯，確保順序為「先判身分(登入) → 後接 room 流程」。
+  let loginSuccessHandler: ((teacherId: string) => void | Promise<void>) | null = null;
+  const onLoginSuccess = (handler: ((teacherId: string) => void | Promise<void>) | null) => {
+    loginSuccessHandler = handler;
+  };
 
   const verifyAdmin = async () => {
     if (isVerifying.value) return;
@@ -43,6 +49,7 @@ export function useAdminAuth() {
         pendingShowRef = null;
       }
       pendingAction.value = null;
+      if (loginSuccessHandler) await loginSuccessHandler(currentTeacherId.value);
 
     } catch (error: any) {
       console.error('Supabase 登入失敗:', error);
@@ -78,6 +85,7 @@ export function useAdminAuth() {
           pendingShowRef.value = true;
           pendingShowRef = null;
         }
+        if (loginSuccessHandler) await loginSuccessHandler(currentTeacherId.value);
       } else {
         // 如果 Supabase 開啟了信箱驗證，需要使用者去收信
         alert('註冊成功！請至您的信箱點擊驗證連結，驗證完成後再回來登入。');
@@ -145,6 +153,7 @@ export function useAdminAuth() {
     isRegisterMode, // 記得 return
     verifyAdmin,
     registerAdmin,  // 記得 return
+    onLoginSuccess,
     logoutAdmin,
     cancelAuth,
     openAdmin,
