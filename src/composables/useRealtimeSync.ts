@@ -60,8 +60,11 @@ export function useRealtimeSync(
                         if (filteredIdx !== -1) {
                             currentIndex.value = filteredIdx;
                             console.log(`[DEBUG Realtime] set currentIndex=${currentIndex.value} (same question)`);
-                            checkAndSetInitialStage();
-                            trackAnswering();
+                            // 僅在有單元變更時才重置 stage，避免無 reason 重置學生作答進度
+                            if (payload.activeUnit) {
+                                checkAndSetInitialStage();
+                                trackAnswering();
+                            }
                         }
                     } else {
                         // 風險 4：拉取失敗時給予溫和提示，不讓畫面變空白

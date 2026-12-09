@@ -22,7 +22,7 @@ import { CloudDatabase } from './services/CloudDatabase';
 import { defaultQuestions } from './data/questions';
 
 import { useFocusMonitor } from './composables/useFocusMonitor';
-import { useClassroomSync, currentRoomCode } from './composables/useClassroomSync';
+import { useClassroomSync, currentRoomCode, currentTeacherId as classroomTeacherId } from './composables/useClassroomSync';
 import { useQuizFlow } from './composables/useQuizFlow';
 import { useAdminAuth } from './composables/useAdminAuth';
 import { useRoomEntry } from './composables/useRoomEntry';
@@ -37,7 +37,7 @@ const adminAuth = useAdminAuth();
 const roomEntry = useRoomEntry();
 const { playError, playWarningBeep } = useSound();
 
-const { joinRoom, trackCompleted, trackAnswering, sendResetProgress, sendPush, sendAddTime, leaveRoom, findTeacherByRoomCode } = useClassroomSync();
+const { trackCompleted, trackAnswering, sendResetProgress, sendPush, sendAddTime, leaveRoom } = useClassroomSync();
 
 // ---- 從 QuizFlow 解構 ----
 const {
@@ -58,7 +58,7 @@ const {
 } = adminAuth;
 
 // ---- 從 RoomEntry 解構 ----
-const { roomCodeInput, joinError, isJoining, showRoomEntry } = roomEntry;
+const { roomCodeInput, joinError, isJoining, showRoomEntry, handleJoinRoom, initializeRoom, leaveCurrentRoom: leaveRoomEntry } = roomEntry;
 
 // ---- 本地狀態 ----
 const showAdmin = ref(false);
@@ -115,6 +115,36 @@ const handleGlobalInteraction = () => {
   document.removeEventListener('pointerup', handleGlobalInteraction);
 };
 
+const loadQuestionsForTeacher = async (teacherId: string | null) => {
+  const targetTeacherId = teacherId && teacherId !== 'public_room' ? teacherId : undefined;
+  const cloudQuestions = targetTeacherId ? await CloudDatabase.fetchQuestions(targetTeacherId) : null;
+
+  if (cloudQuestions && cloudQuestions.length > 0) {
+    updateQuestionBank(cloudQuestions);
+    return;
+  }
+
+  if (targetTeacherId) {
+    console.warn('🚨 [App] 雲端題庫為空，請進後台確認。');
+  } else {
+    console.warn('🚨 [App] 未偵測到 Teacher ID，跳過雲端拉取，直接使用本機或預設題庫。');
+  }
+
+  const saved = localStorage.getItem('custom_questions');
+  if (saved) {
+    try { updateQuestionBank(JSON.parse(saved)); } catch (e) { updateQuestionBank([...defaultQuestions] as unknown as QuestionData[]); }
+  } else {
+    updateQuestionBank([...defaultQuestions] as unknown as QuestionData[]);
+  }
+};
+
+const handleManualJoinRoom = async () => {
+  const teacherId = await handleJoinRoom(roomCodeInput.value, classroomTeacherId, studentId, handleRealtimeEvent);
+  if (teacherId) {
+    await loadQuestionsForTeacher(teacherId);
+  }
+};
+
 onMounted(async () => {
   document.addEventListener('pointerup', handleGlobalInteraction);
 
@@ -123,63 +153,9 @@ onMounted(async () => {
     sessionStorage.setItem('seat_code', seatCode.value);
   }
 
-  // 1. 先決定我們要連線到哪個老師的頻道
-  let activeTeacherId = sessionStorage.getItem('teacher_id');
-  const urlParams = new URLSearchParams(window.location.search);
-  const roomFromUrl = urlParams.get('room');
-
-  if (!activeTeacherId && roomFromUrl) {
-    // 如果有 ?room= 但還沒加入過，我們先查出老師 ID
-    const tid = await findTeacherByRoomCode(roomFromUrl);
-    if (tid) {
-      activeTeacherId = tid;
-      sessionStorage.setItem('teacher_id', tid);
-      sessionStorage.setItem('room_code', roomFromUrl.toUpperCase());
-
-      // 清除網址上的 ?room=
-      const url = new URL(window.location.href);
-      url.searchParams.delete('room');
-      window.history.replaceState({}, '', url.toString());
-    }
-  }
-
-  // 2. 根據 activeTeacherId 決定從哪裡載入題庫
-  // 修正：確保如果是 null 或 'public_room'，都轉換為 undefined
-  const targetTeacherId = activeTeacherId && activeTeacherId !== 'public_room' ? activeTeacherId : undefined;
-  const cloudQuestions = await CloudDatabase.fetchQuestions(targetTeacherId);
-
-  if (!targetTeacherId) {
-    console.warn('🚨 [App] 未偵測到 Teacher ID，跳過雲端拉取，直接使用本機或預設題庫。');
-    // ... 載入本機或預設
-  } else {
-    const cloudQuestions = await CloudDatabase.fetchQuestions(targetTeacherId);
-    if (cloudQuestions && cloudQuestions.length > 0) {
-      updateQuestionBank(cloudQuestions);
-    } else {
-      // 這裡要非常小心，如果雲端是空的，不要隨便寫入預設題！
-      console.warn('🚨 [App] 雲端題庫為空，請進後台確認。');
-    }
-  }
-
-  if (cloudQuestions && cloudQuestions.length > 0) {
-    updateQuestionBank(cloudQuestions);
-  } else {
-    // Fallback 到本機或預設題庫
-    const saved = localStorage.getItem('custom_questions');
-    if (saved) {
-      try { updateQuestionBank(JSON.parse(saved)); } catch (e) { updateQuestionBank([...defaultQuestions] as unknown as QuestionData[]); }
-    } else {
-      updateQuestionBank([...defaultQuestions] as unknown as QuestionData[]);
-    }
-  }
-
-  // 3. 決定是否加入頻道
-  if (activeTeacherId) {
-    joinRoom(handleRealtimeEvent, activeTeacherId, studentId);
-  } else {
-    // 如果沒有老師 ID，代表還沒輸入班級代碼
-    showRoomEntry.value = true;
-  }
+  // URL ?room= 優先於分頁暫存身分；成功解析後保留參數，題庫與 Realtime 共用同一教師 ID。
+  const activeTeacherId = await initializeRoom(classroomTeacherId, studentId, handleRealtimeEvent);
+  await loadQuestionsForTeacher(activeTeacherId);
 });
 
 onUnmounted(() => {
@@ -358,6 +334,20 @@ const handleTimeoutNext = () => quizFlow.nextQuestion();
     </Transition>
     <div v-if="realtimeNotice" class="realtime-warning" role="status">
       {{ realtimeNotice }}
+    </div>
+
+    <div v-if="showRoomEntry" class="room-entry-overlay" data-testid="room-entry">
+      <form class="room-entry-card" @submit.prevent="handleManualJoinRoom">
+        <h2>加入班級</h2>
+        <p>請輸入老師提供的班級代碼，或掃描 QR Code 加入。</p>
+        <label class="room-entry-label" for="room-code-input">班級代碼</label>
+        <input id="room-code-input" v-model="roomCodeInput" data-testid="room-code-input" class="room-code-input"
+          type="text" placeholder="例如 CLASS1" autocomplete="off" :disabled="isJoining" />
+        <p v-if="joinError" class="room-entry-error" role="alert">{{ joinError }}</p>
+        <button class="btn-primary room-entry-button" data-testid="join-room-button" type="submit" :disabled="isJoining">
+          {{ isJoining ? '加入中...' : '加入班級' }}
+        </button>
+      </form>
     </div>
 
     <main v-if="currentQuestion" class="game-card" :key="currentQuestion.id + currentMode">
@@ -606,6 +596,72 @@ header h1 {
   color: #92400e;
   text-align: center;
   font-size: 0.9rem;
+}
+
+.room-entry-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.92);
+  z-index: 9000;
+  box-sizing: border-box;
+}
+
+.room-entry-card {
+  width: min(100%, 420px);
+  padding: 32px;
+  border: 2px solid #f0f0f0;
+  border-radius: 24px;
+  background: white;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.12);
+  box-sizing: border-box;
+}
+
+.room-entry-card h2 {
+  margin: 0 0 10px;
+  color: var(--primary-color);
+  text-align: center;
+}
+
+.room-entry-card p {
+  margin: 0 0 20px;
+  color: var(--text-muted);
+  line-height: 1.6;
+  text-align: center;
+}
+
+.room-entry-label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.room-code-input {
+  width: 100%;
+  padding: 14px 16px;
+  border: 2px solid #dbeafe;
+  border-radius: 12px;
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  box-sizing: border-box;
+}
+
+.room-code-input:focus {
+  border-color: var(--primary-color);
+  outline: none;
+}
+
+.room-entry-error {
+  margin-top: 12px !important;
+  color: #b91c1c !important;
+}
+
+.room-entry-button {
+  width: 100% !important;
+  max-width: none !important;
 }
 
 .game-card {

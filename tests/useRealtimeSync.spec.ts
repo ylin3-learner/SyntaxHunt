@@ -133,6 +133,8 @@ describe('useRealtimeSync', () => {
       { id: 'q2', type: 'standard', text: 'new question' },
     ];
     cloudDatabaseMock.fetchQuestions.mockResolvedValue(freshQuestions);
+    // 模擬 filteredQuestions 已依全量拉取結果重新計算（和真實 computed 行為一致）
+    quizFlow.filteredQuestions.value = freshQuestions;
 
     const realtimeNotice = ref('');
     const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
@@ -152,6 +154,8 @@ describe('useRealtimeSync', () => {
 
   it('不同 ID 推播但全量拉取失敗：顯示溫和提示，降級使用本地資料切換', async () => {
     cloudDatabaseMock.fetchQuestions.mockResolvedValue(null);
+    // 全量拉取失敗時，使用本地 questionBank 作為 filtered 依據（模擬 computed 行為）
+    quizFlow.filteredQuestions.value = [...quizFlow.questionBank.value];
 
     const realtimeNotice = ref('');
     const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);

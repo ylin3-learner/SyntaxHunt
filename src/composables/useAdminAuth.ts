@@ -101,7 +101,6 @@ export function useAdminAuth() {
     if (confirm('確定要登出教師模式嗎？')) {
       isAdminAuthenticated.value = false;
       sessionStorage.removeItem('admin_auth');
-      sessionStorage.removeItem('teacher_id');
     }
   };
 

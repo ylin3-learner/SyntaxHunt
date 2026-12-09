@@ -13,8 +13,9 @@ const emit = defineEmits<{
 
 // 自動產生帶有 ?room=CODE 的網址
 const joinUrl = computed(() => {
-    const baseUrl = window.location.origin + window.location.pathname;
-    return `${baseUrl}?room=${props.roomCode}`;
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', props.roomCode);
+    return url.toString();
 });
 </script>
 

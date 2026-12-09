@@ -2,6 +2,9 @@
   "name": "anime-character-hunter-lite",
   "version": "1.0.0",
   "type": "module",
+  "imports": {
+    "#core/*": "./core/*"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",

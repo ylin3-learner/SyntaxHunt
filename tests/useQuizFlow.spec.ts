@@ -17,6 +17,7 @@ vi.mock('../src/composables/useClassroomSync', () => ({
     trackAnswering: vi.fn(),
     sendPush: vi.fn(),
     sendAddTime: vi.fn(),
+    sendActiveUnit: vi.fn().mockResolvedValue({ success: true }),
   }),
   currentTeacherId: { value: 'test-teacher-id' },
 }));
