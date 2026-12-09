@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, Ref } from 'vue';
 import { useRealtimeSync } from '../src/composables/useRealtimeSync';
 
@@ -29,6 +29,7 @@ describe('useRealtimeSync', () => {
   let quizFlow: any;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.clearAllMocks();
 
     quizFlow = {
@@ -58,6 +59,75 @@ describe('useRealtimeSync', () => {
     useQuizFlowMock.mockReturnValue(quizFlow);
     cloudDatabaseMock.fetchQuestions.mockResolvedValue(null);
     cloudDatabaseMock.fetchQuestionById.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('PRESENCE_ERROR 不設定常駐同步警示', async () => {
+    const realtimeNotice = ref('');
+    const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
+
+    await handleRealtimeEvent('PRESENCE_ERROR', { message: 'Presence 更新失敗：timed out' });
+
+    expect(realtimeNotice.value).toBe('');
+  });
+
+  it('SYNC_ERROR 顯示暫態警示，成功 SYNC_STATE 可立即清除', async () => {
+    const realtimeNotice = ref('');
+    const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
+
+    await handleRealtimeEvent('SYNC_ERROR', { message: 'temporary failure' });
+    expect(realtimeNotice.value).toBe('班級同步暫時無法使用；本機作答仍可繼續。');
+
+    await handleRealtimeEvent('SYNC_STATE', {
+      timerEndTime: null,
+      isClassMode: false,
+      targetCount: 10,
+    });
+
+    expect(realtimeNotice.value).toBe('');
+  });
+
+  it('SYNC_ERROR 暫態警示會在期限後自動清除，且舊 timer 不清掉新警示', async () => {
+    vi.setSystemTime(new Date('2026-12-09T00:00:00Z'));
+    const realtimeNotice = ref('');
+    const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
+
+    await handleRealtimeEvent('SYNC_ERROR', { message: 'first' });
+    await vi.advanceTimersByTimeAsync(3000);
+    await handleRealtimeEvent('SYNC_ERROR', { message: 'second' });
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(realtimeNotice.value).toBe('班級同步暫時無法使用；本機作答仍可繼續。');
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(realtimeNotice.value).toBe('');
+  });
+
+  it('拉題失敗的暫態提示在後續成功拉題後清除', async () => {
+    cloudDatabaseMock.fetchQuestionById.mockResolvedValueOnce(null);
+    const realtimeNotice = ref('');
+    const { handleRealtimeEvent } = useRealtimeSync(quizFlow, realtimeNotice as Ref<string>);
+
+    await handleRealtimeEvent('SYNC_STATE', {
+      id: 'q1',
+      timerEndTime: null,
+      isClassMode: false,
+      targetCount: 10,
+    });
+    expect(realtimeNotice.value).toBe('連線不穩，暫時無法更新題目，請重新整理頁面。');
+
+    cloudDatabaseMock.fetchQuestionById.mockResolvedValueOnce({ id: 'q1', type: 'standard', text: 'recovered', unit: 'Unit A' });
+    await handleRealtimeEvent('SYNC_STATE', {
+      id: 'q1',
+      timerEndTime: null,
+      isClassMode: false,
+      targetCount: 10,
+    });
+
+    expect(realtimeNotice.value).toBe('');
   });
 
   it('activeUnit 為空字串時正規化為 all', async () => {

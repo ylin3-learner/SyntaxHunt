@@ -4,6 +4,30 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 
 let channel: RealtimeChannel | null = null;
 let reportSyncError: ((message: string) => void) | null = null;
+let reportPresenceError: ((message: string) => void) | null = null;
+let lastPresenceKey = '';
+let presenceRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let presenceGeneration = 0;
+
+export const PRESENCE_RETRY_DELAY_MS = 1000;
+export const PRESENCE_MAX_RETRIES = 1;
+
+/** 純函式：建立 presence 去重 key，讓測試不依賴 SDK 發送細節。 */
+export function presenceKey(status: 'completed' | 'answering', seatCode?: string): string {
+    return `${status}:${seatCode || ''}`;
+}
+
+function clearPresenceRetry() {
+    if (presenceRetryTimer) {
+        clearTimeout(presenceRetryTimer);
+        presenceRetryTimer = null;
+    }
+    presenceGeneration += 1;
+}
+
+function isChannelJoined(candidate: RealtimeChannel | null): boolean {
+    return candidate?.state === 'joined';
+}
 
 export const currentRoomCode = ref('');
 // 關鍵：確保這行在最外層，與 currentRoomCode 同級
@@ -18,6 +42,9 @@ export function useClassroomSync() {
         // 記錄 teacherId
         currentTeacherId.value = teacherId;
         reportSyncError = (message) => onReceive('SYNC_ERROR', { message });
+        reportPresenceError = (message) => onReceive('PRESENCE_ERROR', { message });
+        clearPresenceRetry();
+        lastPresenceKey = '';
 
         if (channel) {
             supabase.removeChannel(channel);
@@ -67,9 +94,19 @@ export function useClassroomSync() {
                     const activeChannel = channel;
                     if (!activeChannel) return;
                     try {
-                        const trackStatus = await activeChannel.track({ status: 'answering' });
-                        if (trackStatus !== 'ok') {
-                            throw new Error(`Presence 更新失敗：${trackStatus}`);
+                        // Presence 僅為輔助上報；失敗不可阻斷 classroom_state 的主同步拉取。
+                        try {
+                            const trackStatus = await activeChannel.track({ status: 'answering' });
+                            if (trackStatus === 'ok') {
+                                lastPresenceKey = presenceKey('answering');
+                            } else {
+                                console.warn(`[Realtime] 初始 presence 上報未完成：${trackStatus}（不影響主同步）`);
+                                reportPresenceError?.(`Presence 更新失敗：${trackStatus}`);
+                            }
+                        } catch (presenceError) {
+                            const message = presenceError instanceof Error ? presenceError.message : String(presenceError);
+                            console.warn('[Realtime] 初始 presence 上報異常（不影響主同步）:', presenceError);
+                            reportPresenceError?.(message);
                         }
                         const { data, error } = await supabase
                             .from('classroom_state')
@@ -96,17 +133,49 @@ export function useClassroomSync() {
             });
     };
 
-    const trackPresence = async (status: 'completed' | 'answering', seatCode?: string) => {
-        if (!channel) return;
+    const trackPresence = async (
+        status: 'completed' | 'answering',
+        seatCode?: string,
+        retryAttempt = 0
+    ): Promise<void> => {
+        const activeChannel = channel;
+        if (!activeChannel || !isChannelJoined(activeChannel)) return;
+
+        const key = presenceKey(status, seatCode);
+        if (retryAttempt === 0 && key === lastPresenceKey) return;
+
+        const payload: any = { status };
+        if (seatCode) payload.seatCode = seatCode;
+
         try {
-            const payload: any = { status };
-            if (seatCode) payload.seatCode = seatCode;
-            const result = await channel.track(payload);
+            const result = await activeChannel.track(payload);
             if (result !== 'ok') throw new Error(`Presence 更新失敗：${result}`);
+            if (channel === activeChannel) {
+                lastPresenceKey = key;
+                clearPresenceRetry();
+            }
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            console.error('Realtime Presence 更新失敗:', error);
-            reportSyncError?.(message);
+            console.warn('Realtime Presence 更新失敗:', error);
+
+            if (retryAttempt < PRESENCE_MAX_RETRIES) {
+                // Presence 是 latest-state-wins：新的失敗排程取代舊的待重試，避免重複重送。
+                if (presenceRetryTimer) {
+                    clearTimeout(presenceRetryTimer);
+                    presenceRetryTimer = null;
+                }
+                presenceGeneration += 1;
+                const generation = presenceGeneration;
+                presenceRetryTimer = setTimeout(() => {
+                    presenceRetryTimer = null;
+                    if (generation !== presenceGeneration || channel !== activeChannel) return;
+                    void trackPresence(status, seatCode, retryAttempt + 1);
+                }, PRESENCE_RETRY_DELAY_MS);
+                return;
+            }
+
+            // Presence 為輔助通道：只發可恢復的 PRESENCE_ERROR，絕不升級為全域 SYNC_ERROR。
+            if (channel === activeChannel) reportPresenceError?.(message);
         }
     };
 
@@ -204,8 +273,11 @@ export function useClassroomSync() {
     };
 
     const leaveRoom = () => {
+        clearPresenceRetry();
+        lastPresenceKey = '';
         if (channel) { supabase.removeChannel(channel); channel = null; }
         reportSyncError = null;
+        reportPresenceError = null;
     };
 
     return {

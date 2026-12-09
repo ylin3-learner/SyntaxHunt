@@ -39,6 +39,7 @@ const emitAuth = (event: string) => {
 
 class FakeChannel {
   topic: string;
+  state: string = 'joining';
   private handlers: Array<{ type: string; filter: any; cb: (payload: any) => void }> = [];
   private presenceKey: string | null = null;
   private closed = false;
@@ -106,7 +107,10 @@ class FakeChannel {
   }
   subscribe(cb?: (status: string, err?: any) => void) {
     queueMicrotask(() => {
-      if (this.closed) { cb?.('CHANNEL_ERROR'); return; }
+      if (this.closed) { this.state = 'closed'; cb?.('CHANNEL_ERROR'); return; }
+      // Mirror real realtime-js: channel.state reaches 'joined' before the
+      // SUBSCRIBED callback fires, so presence track() guards pass.
+      this.state = 'joined';
       cb?.('SUBSCRIBED');
       this.firePresence();
     });
@@ -150,7 +154,7 @@ class FakeChannel {
     }
     return result;
   }
-  unsubscribe() { this.closed = true; return Promise.resolve('ok'); }
+  unsubscribe() { this.closed = true; this.state = 'closed'; return Promise.resolve('ok'); }
 }
 
 class QueryBuilder {

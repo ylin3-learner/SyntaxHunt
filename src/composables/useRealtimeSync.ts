@@ -16,17 +16,62 @@ export function useRealtimeSync(
 
     const lockedUnit = ref<string>('all'); // 新增：紀錄目前被鎖定的單元
 
+    // 暫態提示生命週期：SYNC_ERROR 與資料拉取失敗只短暫顯示；成功狀態可立即清除，
+    // 避免頻道已恢復 joined 後，舊提示因沒有後續 SUBSCRIBED 事件而永久殘留。
+    let noticeGeneration = 0;
+    let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+    const TRANSIENT_NOTICE_MS = 6000;
+
+    const clearRealtimeNotice = () => {
+        // 成功同步事件（SUBSCRIBED / 成功拉題）立即清除提示，並取消任何暫態 timer。
+        noticeGeneration += 1;
+        if (noticeTimer) {
+            clearTimeout(noticeTimer);
+            noticeTimer = null;
+        }
+        realtimeNotice.value = '';
+    };
+
+    const showTransientNotice = (message: string) => {
+        realtimeNotice.value = message;
+        noticeGeneration += 1;
+        const generation = noticeGeneration;
+        if (noticeTimer) clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => {
+            if (generation === noticeGeneration) {
+                noticeTimer = null;
+                realtimeNotice.value = '';
+            }
+        }, TRANSIENT_NOTICE_MS);
+    };
+
     // 改為 async 以支援非同步拉取題庫
     const handleRealtimeEvent = async (event: string, payload: any) => {
         if (event === 'REALTIME_STATUS') {
-            realtimeNotice.value = payload.status === 'SUBSCRIBED' ? '' : '班級同步連線中斷；目前題目仍可繼續作答，連線恢復後會自動同步。';
+            if (payload.status === 'SUBSCRIBED') {
+                clearRealtimeNotice();
+            } else {
+                // 斷線提示為常駐：取消先前暫態 timer，避免其到期時誤清斷線提示。
+                noticeGeneration += 1;
+                if (noticeTimer) {
+                    clearTimeout(noticeTimer);
+                    noticeTimer = null;
+                }
+                realtimeNotice.value = '班級同步連線中斷；目前題目仍可繼續作答，連線恢復後會自動同步。';
+            }
+        }
+        if (event === 'PRESENCE_ERROR') {
+            const errorMsg = payload.message?.message || payload.message || '未知錯誤';
+            console.warn('Realtime Presence 更新失敗（輔助通道，不影響作答同步）:', errorMsg);
         }
         if (event === 'SYNC_ERROR') {
-            realtimeNotice.value = '班級同步暫時無法使用；本機作答仍可繼續。';
+            showTransientNotice('班級同步暫時無法使用；本機作答仍可繼續。');
             const errorMsg = payload.message?.message || JSON.stringify(payload.message) || '未知錯誤';
             console.error('班級同步錯誤:', errorMsg);
         }
         if (event === 'SYNC_STATE') {
+            // 最小化成功事件（例如僅設定變更）也是主同步存活證據；清除已過期的暫態錯誤。
+            if (!payload.id && !payload.error) clearRealtimeNotice();
             if (payload.isClassMode !== undefined) isClassMode.value = payload.isClassMode;
             if (payload.targetCount !== undefined) targetCount.value = payload.targetCount;
 
@@ -49,6 +94,7 @@ export function useRealtimeSync(
                     console.log(`📡 [Realtime] 相同題目 ${targetId} 重推，僅拉取單題...`);
                     const freshQ = await CloudDatabase.fetchQuestionById(targetId, currentTeacherId.value);
                     if (freshQ) {
+                        clearRealtimeNotice();
                         const idx = questionBank.value.findIndex(q => q.id === targetId);
                         if (idx !== -1) {
                             questionBank.value[idx] = freshQ;
@@ -68,7 +114,7 @@ export function useRealtimeSync(
                         }
                     } else {
                         // 風險 4：拉取失敗時給予溫和提示，不讓畫面變空白
-                        realtimeNotice.value = '連線不穩，暫時無法更新題目，請重新整理頁面。';
+                        showTransientNotice('連線不穩，暫時無法更新題目，請重新整理頁面。');
                     }
                 } else {
                     // ✅ 不同題目 ID（或首次推播）：全量拉取題庫
@@ -78,12 +124,13 @@ export function useRealtimeSync(
                         console.log(`📡 [Realtime] 重新拉取題庫以確保資料最新 (target: ${targetId})...`);
                         const freshQuestions = await CloudDatabase.fetchQuestions(currentTeacherId.value);
                         if (freshQuestions) {
+                            clearRealtimeNotice();
                             questionBank.value = freshQuestions;
                             fixAntecedentNumbers();
                             targetQ = freshQuestions.find(q => q.id === targetId);
                             console.log(`📡 [Realtime] 雲端拉取完成，重新尋找結果:`, targetQ ? '找到了' : '還是找不到');
                         } else {
-                            realtimeNotice.value = '連線不穩，暫時無法更新題目，請重新整理頁面。';
+                            showTransientNotice('連線不穩，暫時無法更新題目，請重新整理頁面。');
                         }
                     }
 
