@@ -174,7 +174,8 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
     const prepCorrect = [...prepTiles];
     prepTiles.sort(() => Math.random() - 0.5);
 
-    const imageUrl = form.imageUrl?.trim() ? form.imageUrl : undefined;
+    const isReduce = form.questionType === 'standard' && form.questionMode === 'reduce';
+    const imageUrl = isReduce ? undefined : (form.imageUrl?.trim() ? form.imageUrl : undefined);
 
     const newQuestion: QuestionData = {
         id: form.editingId || `q_${Date.now()}`,
@@ -203,8 +204,8 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
         newQuestion.inputData = {
             audioText,
             options: [
-                { image: imageUrl ?? '', text: form.correctLabel || '', isCorrect: true },
-                { image: form.distractorImageUrl || '', text: form.distractorLabel || '', isCorrect: false }
+                { image: imageUrl ?? '', text: form.correctLabel || `${prefix} ${form.relativeSentence.replace(/[\[\]]/g, '')}`, isCorrect: true },
+                { image: isReduce ? '' : (form.distractorImageUrl || ''), text: form.distractorLabel || `${prefix} ${form.distractorsInput || form.relativeSentence.replace(/[\[\]]/g, '')}`, isCorrect: false }
             ]
         };
         newQuestion.noticingData = {

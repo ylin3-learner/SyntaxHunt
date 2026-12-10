@@ -89,6 +89,9 @@ const moveDown = (idx: number) => {
 
 const isStageEnabled = (stage: TeachingStage) => props.form.enabledStages.includes(stage);
 
+// Reduce 題不需要圖片：隱藏圖片上傳與圖下文字欄位；其餘上下文（克漏字/TTS/階段/迷思磚）完整保留
+const isReduce = computed(() => props.form.questionType === 'standard' && props.form.questionMode === 'reduce');
+
 const getStageLabel = (stage: TeachingStage) => {
     const found = allStages.find(s => s.value === stage);
     return found ? found.label : stage;
@@ -158,7 +161,7 @@ const getStageLabel = (stage: TeachingStage) => {
                 placeholder="Ex: looking for his pen, looking at the board" /></div>
     </template>
 
-    <div class="form-group">
+    <div class="form-group" v-if="!isReduce">
         <label>{{ form.questionType === 'contrast' ? '名詞圖片 (拼圖右側)' : form.questionType === 'chunk' ? '片語情境圖片' : '正確角色圖片 (選填)'
         }}</label>
         <div class="upload-area" :class="{ 'active-upload': activeUploadTarget === 'noun' }"
@@ -169,7 +172,7 @@ const getStageLabel = (stage: TeachingStage) => {
     </div>
 
     <template v-if="form.questionType !== 'chunk'">
-        <div class="form-group" v-if="form.questionType === 'standard'">
+        <div class="form-group" v-if="form.questionType === 'standard' && !isReduce">
             <label>干擾圖片 (選填)</label>
             <div class="upload-area" :class="{ 'active-upload': activeUploadTarget === 'distractor' }"
                 @click="triggerUpload('distractor')">
@@ -281,7 +284,7 @@ const getStageLabel = (stage: TeachingStage) => {
         </div>
     </div>
 
-    <div class="form-row" v-if="form.questionType === 'standard'">
+    <div class="form-row" v-if="form.questionType === 'standard' && !isReduce">
         <div class="form-group"><label>正確圖下方文字 (選填)</label><input v-model="form.correctLabel" type="text"
                 placeholder="Ex: who is looking up words" @focus="$emit('update:activeUploadTarget', null)" /></div>
         <div class="form-group"><label>干擾圖下方文字 (選填)</label><input v-model="form.distractorLabel" type="text"

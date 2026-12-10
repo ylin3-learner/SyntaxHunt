@@ -9,7 +9,7 @@ describe('QuestionBuilder', () => {
     expect(errors).toContain('請填寫目標名詞！');
   });
 
-  it('reduce 題：無圖也可建立，仍產生聽力資料與 speechRate，enabledStages 保留老師勾選', () => {
+  it('reduce 題：無圖也可建立，保留聽力上下文（文字選項）與 speechRate，enabledStages 保留老師勾選', () => {
     const form = {
       questionType: 'standard',
       questionMode: 'reduce',
@@ -41,6 +41,9 @@ describe('QuestionBuilder', () => {
     expect(question).toBeDefined();
     expect(question?.imageUrl).toBeUndefined();
     expect(question?.inputData).toBeDefined();
+    expect(question?.inputData?.options[0].image).toBe('');
+    expect(question?.inputData?.options[1].image).toBe('');
+    expect(question?.inputData?.options[0].text).not.toBe('');
     expect(question?.noticingData).toBeDefined();
     expect(question?.speechRate).toBe(0.8);
     expect(question?.enabledStages).toEqual(['input', 'macro', 'micro', 'pronunciation', 'noticing']);
