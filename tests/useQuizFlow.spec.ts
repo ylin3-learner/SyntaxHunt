@@ -57,6 +57,51 @@ describe('getEnabledStages reduce', () => {
   });
 });
 
+describe('限制單元優先於目前顯示單元後派送阻擋', () => {
+  let flow: ReturnType<typeof useQuizFlow>;
+  const q5 = { id: 'q5', type: 'standard', targetNoun: 'Elephant', antecedent: { noun: 'Elephant', number: 'singular', person: 'person' }, unit: 'Grade 9 - Unit 5' } as any;
+  const q6 = { id: 'q6', type: 'standard', targetNoun: 'Fox', antecedent: { noun: 'Fox', number: 'singular', person: 'person' }, unit: 'Grade 9 - Unit 6' } as any;
+
+  beforeEach(() => {
+    flow = useQuizFlow();
+    flow.questionBank.value = [q5, q6];
+    vi.clearAllMocks();
+  });
+
+  it('無限制單元時直接放行（不受目前顯示單元影響）', async () => {
+    await flow.lockUnit('all');
+    flow.unitFilter.value = 'Grade 9 - Unit 6';
+    const check = flow.canPushWithCurrentDisplay(q5);
+    expect(check.allowed).toBe(true);
+  });
+
+  it('顯示單元 ≠ 限制單元時阻擋，reason 指出限制與目前', async () => {
+    await flow.lockUnit('Grade 9 - Unit 5');
+    flow.unitFilter.value = 'Grade 9 - Unit 6';
+    const check = flow.canPushWithCurrentDisplay(q6);
+    expect(check.allowed).toBe(false);
+    expect(check.reason).toContain('目前限制單元為「Grade 9 - Unit 5」');
+    expect(check.reason).toContain('目前顯示單元為「Grade 9 - Unit 6」');
+  });
+
+  it('顯示單元切齊限制單元後，仍須通過題目單元檢查', async () => {
+    await flow.lockUnit('Grade 9 - Unit 5');
+    flow.unitFilter.value = 'Grade 9 - Unit 5';
+    expect(flow.canPushWithCurrentDisplay(q5).allowed).toBe(true);
+    const wrongUnit = flow.canPushWithCurrentDisplay(q6);
+    expect(wrongUnit.allowed).toBe(false);
+    expect(wrongUnit.reason).toContain('與目前限制單元「Grade 9 - Unit 5」不符');
+  });
+
+  it('顯示單元為全部單元（all）≠ 限制單元時阻擋', async () => {
+    await flow.lockUnit('Grade 9 - Unit 5');
+    flow.unitFilter.value = 'all';
+    const check = flow.canPushWithCurrentDisplay(q5);
+    expect(check.allowed).toBe(false);
+    expect(check.reason).toContain('目前顯示單元為「全部單元」');
+  });
+});
+
 describe('useQuizFlow handlePushQuestion', () => {
   let quizFlow: ReturnType<typeof useQuizFlow>;
 

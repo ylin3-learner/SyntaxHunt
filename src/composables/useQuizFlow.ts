@@ -57,9 +57,33 @@ const canPushQuestion = (question: QuestionData): { allowed: boolean; reason?: s
     return { allowed: false, reason: '此題目未設定單元，無法在鎖定單元模式下派送' };
   }
   if (question.unit !== lockedUnit.value) {
-    return { allowed: false, reason: `此題目屬於單元「${question.unit}」，與目前鎖定單元「${lockedUnit.value}」不符` };
+    return { allowed: false, reason: `此題目屬於單元「${question.unit}」，與目前限制單元「${lockedUnit.value}」不符，請先將題目所屬單元改為「${lockedUnit.value}」，或解除限制單元鎖定後再派送` };
   }
   return { allowed: true };
+};
+
+/**
+ * 取得目前顯示單元（正式名稱，'all' 表示全部）；限制單元存在時，以此判斷是否已切齊。
+ * 目前顯示單元 ≠ 限制單元時，派送應優先被限制單元擋下、提示先切換顯示單元。
+ */
+const getCurrentDisplayUnit = () => unitFilter.value;
+
+const canPushWithCurrentDisplay = (question: QuestionData): { allowed: boolean; reason?: string } => {
+  if (!isUnitLocked.value) return { allowed: true };
+  const currentUnit = getCurrentDisplayUnit();
+  if (currentUnit !== lockedUnit.value) {
+    return {
+      allowed: false,
+      reason: `目前限制單元為「${lockedUnit.value}」，目前顯示單元為「${currentUnit === 'all' ? '全部單元' : currentUnit}」`,
+    };
+  }
+  return canPushQuestion(question);
+};
+
+/** 目前顯示單元與限制單元不一致時，阻擋派送的說明（供 TeacherAdmin 顯示） */
+const getLockedUnitBlockReason = (question: QuestionData): string | null => {
+  const check = canPushWithCurrentDisplay(question);
+  return check.allowed ? null : (check.reason ?? null);
 };
 
 /** Normalize Firestore question type to internal type system */
@@ -488,7 +512,7 @@ export function useQuizFlow() {
     handleTimeoutNext, handlePushQuestion, handleAddTime, updateQuestionBank, persistQuestionBank,
     handleBatchQuestionImport, handleLocalSync,
     unitFilter, availableUnits, filteredQuestions, changeUnit,
-    // 單元鎖定狀態機
-    lockedUnit, isUnitLocked, lockUnit, unlockUnit, canPushQuestion,
+    // 單元鎖定狀態機（限制單元優先於目前顯示單元）
+    lockedUnit, isUnitLocked, lockUnit, unlockUnit, canPushQuestion, canPushWithCurrentDisplay, getLockedUnitBlockReason,
   };
 }

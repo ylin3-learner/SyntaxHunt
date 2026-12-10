@@ -316,12 +316,21 @@ const handleSaveAndPush = async (id: string) => {
   console.log('🚀 [Teacher] 準備派送題目，ID:', id);
   console.log('🚀 [Teacher] 本地題庫目前有幾題:', localQuestions.value.length);
 
-  // ✅ 風險 3 修復：派送前「一律」先將該題寫入雲端（不依賴 editingId）
-  // 避免「先點儲存、馬上點派送」的競態條件：儲存是非同步 emit，
-  // 若派送搶在雲端寫入前完成，學生端會拉到舊資料
   const targetQ = localQuestions.value.find(q => q.id === id);
   if (targetQ) {
-    // 🔒 單元鎖定檢查：如果當前鎖定單元，題目必須屬於該單元，避免派送錯單元題目
+    // 🔒 限制單元優先於目前顯示單元：限制單元存在時，先比對目前列表顯示的單元，
+    // 未切齊就直接阻擋並提示目前限制為何；顯示單元切齊後才檢查題目本身所屬單元。
+    const currentDisplayUnit = unitFilter.value === 'all'
+      ? '全部單元'
+      : unitFilter.value === 'unclassified'
+        ? '未分類'
+        : unitFilter.value.slice('unit:'.length);
+    const lockedUnitName = props.lockedUnit !== 'all' ? props.lockedUnit : null;
+    if (lockedUnitName && currentDisplayUnit !== lockedUnitName) {
+      alert(`⚠️ 無法派送：目前限制單元為「${lockedUnitName}」，目前顯示單元為「${currentDisplayUnit}」\n請先將列表顯示單元切換為「${lockedUnitName}」後再派送。`);
+      return;
+    }
+
     if (props.canPushQuestion) {
       const check = props.canPushQuestion(targetQ);
       if (!check.allowed) {
@@ -330,6 +339,9 @@ const handleSaveAndPush = async (id: string) => {
       }
     }
 
+    // ✅ 風險 3 修復：派送前「一律」先將該題寫入雲端（不依賴 editingId）
+    // 避免「先點儲存、馬上點派送」的競態條件：儲存是非同步 emit，
+    // 若派送搶在雲端寫入前完成，學生端會拉到舊資料
     console.log('💾 [Teacher] 派送前先儲存題目到雲端...');
     const saved = await CloudDatabase.updateQuestion(targetQ);
     if (!saved) {
