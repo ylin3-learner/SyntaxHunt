@@ -44,7 +44,7 @@ describe('getEnabledStages reduce', () => {
   let flow: ReturnType<typeof useQuizFlow>;
   beforeEach(() => { flow = useQuizFlow(); });
 
-  it('reduce 題即使帶有 inputData 也只剩 micro（無聽力階段）', () => {
+  it('reduce 題帶有 inputData 時走 input -> micro（聽力為上下文）', () => {
     flow.questionBank.value = [{
       id: 'r1', type: 'standard', mode: 'reduce', targetNoun: 'The girl',
       antecedent: { noun: 'The girl', number: 'singular', person: 'person' },
@@ -53,7 +53,7 @@ describe('getEnabledStages reduce', () => {
     } as any];
     flow.currentIndex.value = 0;
     expect(flow.currentQuestion.value.mode).toBe('reduce');
-    expect(flow.getEnabledStages.value).toEqual(['micro']);
+    expect(flow.getEnabledStages.value).toEqual(['input', 'micro']);
   });
 });
 

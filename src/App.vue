@@ -92,8 +92,6 @@ watch(currentStage, (newStage, oldStage) => {
   console.log('[DEBUG App] currentQuestion.mode:', currentQuestion.value?.mode);
 });
 
-const isReduceMode = computed(() => currentQuestion.value?.mode === 'reduce');
-
 const currentStageComponent = computed(() => {
   if (currentQuestion.value?.type === 'contrast') return StageContrast;
   if (currentQuestion.value?.type === 'chunk') return StagePreview;
@@ -112,8 +110,6 @@ const currentStageComponent = computed(() => {
 
 // ---- 生命週期 ----
 const handleGlobalInteraction = () => {
-  // Reduce 模式沒有聽力，不在此解鎖；但保留 listener，讓之後的 Build 題在 pointerup 時仍可解鎖。
-  if (isReduceMode.value) return;
   unlockAudioContext();
   unlockTTS();
   document.removeEventListener('pointerup', handleGlobalInteraction);

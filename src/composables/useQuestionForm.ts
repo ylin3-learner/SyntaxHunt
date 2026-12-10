@@ -1,4 +1,4 @@
-import { ref, computed, watch } from "vue";
+import { ref, computed } from "vue";
 import type { CanvasMode, Chunk, GrammarConcept, QuestionData, UIMode, CustomGrammarRule } from "../rules/types";
 import { getGrammarTopic, grammarChapters } from "../rules/grammarTopics";
 import { buildQuestion, type FormPayload } from "../domain/QuestionBuilder";
@@ -78,14 +78,6 @@ export function useQuestionForm(emit: any, props: any) {
   const topicsInSelectedChapter = computed(() => grammarChapters.find(c => c.number === form.value.selectedChapter)?.topics ?? []);
   const selectedGrammarTopic = computed(() => getGrammarTopic(form.value.selectedGrammarTopicId));
 
-  // Reduce 只走 micro：切模式時正規化 enabledStages（切回 build 還原預設，讓老師可再勾選）
-  watch(
-    () => form.value.questionMode,
-    (mode) => {
-      if (mode === 'reduce') form.value.enabledStages = ['micro'];
-      else if (form.value.enabledStages.length === 1 && form.value.enabledStages[0] === 'micro') form.value.enabledStages = ["input", "macro", "micro", "pronunciation", "noticing"];
-    }
-  );
 
   const applyGrammarTopic = (topicId: string) => {
     const topic = getGrammarTopic(topicId);

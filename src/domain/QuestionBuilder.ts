@@ -181,12 +181,12 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
         unit: form.unitName.trim() || undefined,
         type: form.questionType,
         mode: form.questionMode,
-        enabledStages: form.questionMode === 'reduce' ? ['micro'] : form.enabledStages,
+        enabledStages: form.enabledStages,
         targetNoun: form.targetNoun,
         antecedent: { noun: form.targetNoun, number: form.antecedentNumber, person: form.antecedentPerson },
         ...(imageUrl ? { imageUrl } : {}),
         tags: form.tagsInput.split(/[,，\s]+/).filter(Boolean),
-        speechRate: form.questionMode === 'reduce' ? undefined : form.speechRate,
+        speechRate: form.speechRate,
         isTimed: form.isTimedForm,
         timeLimit: form.isTimedForm ? form.timeLimitForm : undefined,
         grammarFeature: {
@@ -196,7 +196,7 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
         explanation: { title: form.explanationTitle, desc: form.explanationDesc },
     };
 
-    if (form.questionType === 'standard' && form.questionMode !== 'reduce') {
+    if (form.questionType === 'standard') {
         const prefix = form.clozePrefix || form.targetNoun;
         const suffix = form.clozeSuffix || 'is my favorite.';
         const audioText = `${prefix} ${form.relativeSentence.replace(/[\[\]]/g, '')} ${suffix}`.replace(/\s+/g, ' ').trim();
