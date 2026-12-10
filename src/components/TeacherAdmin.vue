@@ -298,11 +298,19 @@ onMounted(() => window.addEventListener('paste', handlePaste));
 onUnmounted(() => window.removeEventListener('paste', handlePaste));
 
 // ---- 列表與題目操作 ----
-const deleteQuestion = (id: string) => {
-  if (confirm('確定要刪除這道題目嗎？')) {
-    localQuestions.value = localQuestions.value.filter(q => q.id !== id);
-    if (form.value.editingId === id) resetForm();
+const deleteQuestion = async (id: string) => {
+  if (!confirm('確定要刪除這道題目嗎？')) return;
+  // 先軟刪除雲端（is_deleted=true）：學生端 fetchQuestions 已過濾已刪題，
+  // 否則刪除只改本機、派送時舊題會被拉回，索引與題數持續漂移。
+  const deleted = await CloudDatabase.deleteQuestion(id);
+  if (!deleted) {
+    alert('⚠️ 題目雲端刪除失敗，已保留本機題目，請檢查網路連線後再試。');
+    return;
   }
+  localQuestions.value = localQuestions.value.filter(q => q.id !== id);
+  if (form.value.editingId === id) resetForm();
+  // 同步 App 題庫並重定位索引，讓老師端單元題數與題號即時更新
+  emit('sync-local', localQuestions.value);
 };
 const handleSaveAndPush = async (id: string) => {
   console.log('🚀 [Teacher] 準備派送題目，ID:', id);

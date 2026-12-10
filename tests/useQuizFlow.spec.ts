@@ -276,9 +276,41 @@ describe('handleLocalSync index fix', () => {
 
     quizFlow.handleLocalSync(newQuestions);
 
-    // q3 不再在 Unit 1 的 filteredQuestions 中，currentIndex 應該重新定位
+    // q3 不再在 Unit 1 時夾取到原位置 1（下一題頂替），不得保留越界舊索引
     expect(quizFlow.filteredQuestions.value.length).toBe(2); // q1, q2 in Unit 1
-    // currentIndex 應該被重新計算，不再是舊的 1 (指向 q2 而不是 q3)
-    expect(quizFlow.currentIndex.value).toBeLessThan(quizFlow.filteredQuestions.value.length);
+    expect(quizFlow.currentIndex.value).toBe(1);
+    expect(quizFlow.currentQuestion.value.id).toBe('q2');
+  });
+
+  it('刪除當前題（中段）：索引夾到原位置，下一題頂替', async () => {
+    // Unit 1 目前 [q1, q3]，currentIndex 指向 q1 (0)
+    await quizFlow.handlePushQuestion('q1', { isTeacherAction: true });
+    expect(quizFlow.currentIndex.value).toBe(0);
+
+    // 老師刪除 q1 後同步（同 Unit 1 題庫剩 [q3]）
+    quizFlow.handleLocalSync([
+      { id: 'q3', type: 'standard', targetNoun: 'Cat', antecedent: { noun: 'Cat', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+      { id: 'q2', type: 'standard', targetNoun: 'Banana', antecedent: { noun: 'Banana', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+    ]);
+
+    expect(quizFlow.filteredQuestions.value.length).toBe(1);
+    expect(quizFlow.currentIndex.value).toBe(0);
+    expect(quizFlow.currentQuestion.value.id).toBe('q3'); // 下一題頂替
+  });
+
+  it('刪除最後一題：索引退到新列表最後一題', async () => {
+    // Unit 1 目前 [q1, q3]，currentIndex 指向 q3 (1，最後一題)
+    await quizFlow.handlePushQuestion('q3', { isTeacherAction: true });
+    expect(quizFlow.currentIndex.value).toBe(1);
+
+    // 老師刪除 q3 後同步（Unit 1 只剩 [q1]）
+    quizFlow.handleLocalSync([
+      { id: 'q1', type: 'standard', targetNoun: 'Apple', antecedent: { noun: 'Apple', number: 'singular', person: 'person' }, unit: 'Unit 1' },
+      { id: 'q2', type: 'standard', targetNoun: 'Banana', antecedent: { noun: 'Banana', number: 'singular', person: 'person' }, unit: 'Unit 2' },
+    ]);
+
+    expect(quizFlow.filteredQuestions.value.length).toBe(1);
+    expect(quizFlow.currentIndex.value).toBe(0);
+    expect(quizFlow.currentQuestion.value.id).toBe('q1');
   });
 });

@@ -356,6 +356,17 @@ export function useQuizFlow() {
     checkAndSetInitialStage();
   };
 
+  // 在新題庫（經 unitFilter 過濾後）重新定位當前題目。
+  // 找不到（被刪 / 移出單元）時，不得保留舊索引——舊索引會指向錯題或越界，被 currentQuestion 的 fallback 遮住。
+  // 夾取到原位置（下一題頂替），最後一題被刪時退到新列表最後一題。
+  const recalibrateCurrentIndex = (currentQId: string) => {
+    const list = filteredQuestions.value;
+    if (list.length === 0) { currentIndex.value = 0; return; }
+    const newIdx = list.findIndex(q => q.id === currentQId);
+    if (newIdx !== -1) { currentIndex.value = newIdx; return; }
+    currentIndex.value = Math.min(currentIndex.value, list.length - 1);
+  };
+
   const updateQuestionBank = async (updatedQuestions: QuestionData[]) => {
     // 記住當前顯示的題目 ID，以便在題庫更新後正確定位
     const currentQId = currentQuestion.value.id;
@@ -365,12 +376,7 @@ export function useQuizFlow() {
     showSummary.value = false;
 
     // 在新的 filteredQuestions 中尋找相同題目的索引，而非沿用舊索引
-    const newIdx = filteredQuestions.value.findIndex(q => q.id === currentQId);
-    if (newIdx !== -1) {
-      currentIndex.value = newIdx;
-    } else {
-      currentIndex.value = Math.max(0, filteredQuestions.value.length - 1);
-    }
+    recalibrateCurrentIndex(currentQId);
     checkAndSetInitialStage();
     const success = await persistQuestionBank(updatedQuestions);
     if (!success) alert('注意：題庫已存在本機，但「雲端同步失敗」，請確認網路連線。');
@@ -412,11 +418,8 @@ export function useQuizFlow() {
   const handleLocalSync = (updatedQuestions: QuestionData[]) => {
     const currentQId = currentQuestion.value.id;
     questionBank.value = updatedQuestions;
-    // 同步後在新的 filteredQuestions 中重新定位當前題目
-    const newIdx = filteredQuestions.value.findIndex(q => q.id === currentQId);
-    if (newIdx !== -1) {
-      currentIndex.value = newIdx;
-    }
+    // 同步後在新的 filteredQuestions 中重新定位；當前題被刪時夾到原位置（下一題頂替），不得保留越界舊索引
+    recalibrateCurrentIndex(currentQId);
   };
 
   const handlePushQuestion = async (id: string, options?: { isTeacherAction?: boolean }) => {

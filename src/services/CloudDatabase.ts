@@ -46,6 +46,7 @@ export const CloudDatabase = {
         .from('questions')
         .select('data, created_at')
         .eq('teacher_id', teacherId) // 使用找到的 teacherId
+        .eq('is_deleted', false) // 軟刪除過濾：老師刪除後學生端拉取不得再拿到已刪題
         .order('created_at', { ascending: true });
 
       if (error) {
@@ -261,6 +262,7 @@ export const CloudDatabase = {
         .select('data')
         .eq('teacher_id', teacherId)
         .eq('id', questionId)
+        .eq('is_deleted', false) // 軟刪除過濾：已刪題不得被重推回學生端
         .maybeSingle();
 
       if (error) {
