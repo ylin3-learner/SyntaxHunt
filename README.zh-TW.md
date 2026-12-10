@@ -222,9 +222,9 @@ const getEnabledStages = computed<NonNullable<QuestionData['enabledStages']>>(()
   // 1. 最高優先級：Grammar 題強制只走 micro
   if (q.type === 'grammar') return ['micro'];
 
-  // 2. 次高優先級：Reduce 題強制只走 input -> micro (避免亂跳 pronunciation)
+  // 2. 次高優先級：Reduce 題只刪減字磚，強制只走 micro (無 input/聽力)
   if (q.mode === 'reduce') {
-    return q.inputData ? ['input', 'micro'] : ['micro'];
+    return ['micro'];
   }
 
   // 3. 老師自訂順序 (經動態資料防呆過濾)

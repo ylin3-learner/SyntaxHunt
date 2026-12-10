@@ -89,8 +89,9 @@ const moveDown = (idx: number) => {
 
 const isStageEnabled = (stage: TeachingStage) => props.form.enabledStages.includes(stage);
 
-// Reduce 模式不允許聽力（input）階段：模式為 reduce 時從選項中隱藏 input
-const stageOptions = computed(() => (props.form.questionMode === 'reduce' ? allStages.filter(s => s.value !== 'input') : allStages));
+// Reduce 模式沒有聽力：階段只剩 micro，TTS/圖片/克漏字等聽力欄位一律隱藏
+const isReduce = computed(() => props.form.questionType === 'standard' && props.form.questionMode === 'reduce');
+const stageOptions = computed(() => isReduce.value ? allStages.filter(s => s.value === 'micro') : allStages);
 
 const getStageLabel = (stage: TeachingStage) => {
     const found = allStages.find(s => s.value === stage);
@@ -142,7 +143,7 @@ const getStageLabel = (stage: TeachingStage) => {
         </div>
     </div>
 
-    <div class="form-group">
+    <div class="form-group" v-if="!isReduce">
         <label>TTS 語音速度</label>
         <div class="type-switcher">
             <button :class="{ active: form.speechRate === 0.5 }" @click="form.speechRate = 0.5">🐢 慢速 (0.5)</button>
@@ -161,18 +162,18 @@ const getStageLabel = (stage: TeachingStage) => {
                 placeholder="Ex: looking for his pen, looking at the board" /></div>
     </template>
 
-    <div class="form-group">
-        <label>{{ form.questionType === 'contrast' ? '名詞圖片 (拼圖右側)' : form.questionType === 'chunk' ? '片語情境圖片' : (form.questionType === 'standard' && form.questionMode === 'reduce' ? '正確角色圖片 (選填，Reduce 模式可無圖)' : '正確角色圖片 (選填)')
+    <div class="form-group" v-if="!isReduce">
+        <label>{{ form.questionType === 'contrast' ? '名詞圖片 (拼圖右側)' : form.questionType === 'chunk' ? '片語情境圖片' : '正確角色圖片 (選填)'
         }}</label>
         <div class="upload-area" :class="{ 'active-upload': activeUploadTarget === 'noun' }"
             @click="triggerUpload('noun')">
             <img v-if="form.imageUrl" :src="form.imageUrl" class="preview-img" />
-            <div v-else class="upload-placeholder"><span class="icon">📸</span><span>{{ (form.questionType === 'standard' && form.questionMode === 'reduce') ? '點擊上傳圖片（選填）' : '點擊上傳或貼上正確圖片（選填）' }}</span></div>
+            <div v-else class="upload-placeholder"><span class="icon">📸</span><span>點擊上傳或貼上正確圖片（選填）</span></div>
         </div>
     </div>
 
     <template v-if="form.questionType !== 'chunk'">
-        <div class="form-group" v-if="form.questionType === 'standard'">
+        <div class="form-group" v-if="form.questionType === 'standard' && !isReduce">
             <label>干擾圖片 (選填)</label>
             <div class="upload-area" :class="{ 'active-upload': activeUploadTarget === 'distractor' }"
                 @click="triggerUpload('distractor')">
@@ -257,7 +258,7 @@ const getStageLabel = (stage: TeachingStage) => {
             dictionary]`），系統會自動把該字加入學生的字磚庫並作為正確答案。</p>
     </div>
 
-    <div class="form-group" v-if="form.questionType === 'standard'">
+    <div class="form-group" v-if="form.questionType === 'standard' && !isReduce">
         <label>迷思干擾磚 (點擊下方標籤快速加入)</label>
         <div class="distractor-tags">
             <button v-for="tag in ['she', 'he', 'it', 'they']" :key="tag" :class="{ active: isDistractorActive(tag) }"
@@ -273,7 +274,7 @@ const getStageLabel = (stage: TeachingStage) => {
             @focus="$emit('update:activeUploadTarget', null)" />
     </div>
 
-    <div class="form-group" v-if="form.questionType === 'standard'">
+    <div class="form-group" v-if="form.questionType === 'standard' && !isReduce">
         <label>克漏字上下文 (選填，若填寫將用於 TTS 發音句子)</label>
         <div style="display: flex; gap: 8px; align-items: center;">
             <input v-model="form.clozePrefix" type="text" placeholder="Ex: The boy" style="flex: 1;"
@@ -284,7 +285,7 @@ const getStageLabel = (stage: TeachingStage) => {
         </div>
     </div>
 
-    <div class="form-row" v-if="form.questionType === 'standard'">
+    <div class="form-row" v-if="form.questionType === 'standard' && !isReduce">
         <div class="form-group"><label>正確圖下方文字 (選填)</label><input v-model="form.correctLabel" type="text"
                 placeholder="Ex: who is looking up words" @focus="$emit('update:activeUploadTarget', null)" /></div>
         <div class="form-group"><label>干擾圖下方文字 (選填)</label><input v-model="form.distractorLabel" type="text"

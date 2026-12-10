@@ -8,4 +8,75 @@ describe('QuestionBuilder', () => {
     expect(question).toBeUndefined();
     expect(errors).toContain('請填寫目標名詞！');
   });
+
+  it('reduce 題：無圖也可建立，且不產生聽力資料、speechRate 為 undefined、enabledStages 僅 micro', () => {
+    const form = {
+      questionType: 'standard',
+      questionMode: 'reduce',
+      unitName: '',
+      targetNoun: 'The girl',
+      antecedentNumber: 'singular',
+      antecedentPerson: 'person',
+      relativeSentence: 'who wears a blue uniform',
+      prepositionSentence: '[wears] a blue uniform',
+      imageUrl: '',
+      distractorsInput: '',
+      tagsInput: '',
+      speechRate: 0.8,
+      isTimedForm: false,
+      timeLimitForm: 60,
+      explanationTitle: '',
+      explanationDesc: '',
+      clozePrefix: '',
+      clozeSuffix: '',
+      correctLabel: '',
+      distractorLabel: '',
+      distractorImageUrl: '',
+      keptTiles: [],
+      enabledStages: ['input', 'macro', 'micro', 'pronunciation', 'noticing'],
+      editingId: null,
+    } as any;
+    const { question, errors } = buildQuestion(form);
+    expect(errors).toEqual([]);
+    expect(question).toBeDefined();
+    expect(question?.imageUrl).toBeUndefined();
+    expect(question?.inputData).toBeUndefined();
+    expect(question?.noticingData).toBeUndefined();
+    expect(question?.speechRate).toBeUndefined();
+    expect(question?.enabledStages).toEqual(['micro']);
+    expect(question?.mode).toBe('reduce');
+  });
+
+  it('build 題：仍產生 inputData（聽力選圖）', () => {
+    const form = {
+      questionType: 'standard',
+      questionMode: 'build',
+      unitName: '',
+      targetNoun: 'The girl',
+      antecedentNumber: 'singular',
+      antecedentPerson: 'person',
+      relativeSentence: 'who wears a blue uniform',
+      prepositionSentence: '',
+      imageUrl: 'https://example.com/girl.png',
+      distractorsInput: '',
+      tagsInput: '',
+      speechRate: 0.8,
+      isTimedForm: false,
+      timeLimitForm: 60,
+      explanationTitle: '',
+      explanationDesc: '',
+      clozePrefix: '',
+      clozeSuffix: '',
+      correctLabel: '',
+      distractorLabel: '',
+      distractorImageUrl: '',
+      keptTiles: [],
+      enabledStages: ['input', 'macro', 'micro'],
+      editingId: null,
+    } as any;
+    const { question, errors } = buildQuestion(form);
+    expect(errors).toEqual([]);
+    expect(question?.inputData).toBeDefined();
+    expect(question?.imageUrl).toBe('https://example.com/girl.png');
+  });
 });

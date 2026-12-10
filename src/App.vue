@@ -112,11 +112,10 @@ const currentStageComponent = computed(() => {
 
 // ---- 生命週期 ----
 const handleGlobalInteraction = () => {
-  // Reduce 模式的重點是字磚刪減，不是聽力；不主動解鎖音訊，避免佔用 AudioContext。
-  if (!isReduceMode.value) {
-    unlockAudioContext();
-    unlockTTS();
-  }
+  // Reduce 模式沒有聽力，不在此解鎖；但保留 listener，讓之後的 Build 題在 pointerup 時仍可解鎖。
+  if (isReduceMode.value) return;
+  unlockAudioContext();
+  unlockTTS();
   document.removeEventListener('pointerup', handleGlobalInteraction);
 };
 

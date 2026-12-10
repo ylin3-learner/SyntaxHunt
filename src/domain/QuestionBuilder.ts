@@ -174,17 +174,19 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
     const prepCorrect = [...prepTiles];
     prepTiles.sort(() => Math.random() - 0.5);
 
+    const imageUrl = form.imageUrl?.trim() ? form.imageUrl : undefined;
+
     const newQuestion: QuestionData = {
         id: form.editingId || `q_${Date.now()}`,
         unit: form.unitName.trim() || undefined,
         type: form.questionType,
         mode: form.questionMode,
-        enabledStages: form.enabledStages,
+        enabledStages: form.questionMode === 'reduce' ? ['micro'] : form.enabledStages,
         targetNoun: form.targetNoun,
         antecedent: { noun: form.targetNoun, number: form.antecedentNumber, person: form.antecedentPerson },
-        imageUrl: form.imageUrl,
+        ...(imageUrl ? { imageUrl } : {}),
         tags: form.tagsInput.split(/[,，\s]+/).filter(Boolean),
-        speechRate: form.speechRate,
+        speechRate: form.questionMode === 'reduce' ? undefined : form.speechRate,
         isTimed: form.isTimedForm,
         timeLimit: form.isTimedForm ? form.timeLimitForm : undefined,
         grammarFeature: {
@@ -194,14 +196,14 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
         explanation: { title: form.explanationTitle, desc: form.explanationDesc },
     };
 
-    if (form.questionType === 'standard') {
+    if (form.questionType === 'standard' && form.questionMode !== 'reduce') {
         const prefix = form.clozePrefix || form.targetNoun;
         const suffix = form.clozeSuffix || 'is my favorite.';
         const audioText = `${prefix} ${form.relativeSentence.replace(/[\[\]]/g, '')} ${suffix}`.replace(/\s+/g, ' ').trim();
         newQuestion.inputData = {
             audioText,
             options: [
-                { image: form.imageUrl, text: form.correctLabel || '', isCorrect: true },
+                { image: imageUrl ?? '', text: form.correctLabel || '', isCorrect: true },
                 { image: form.distractorImageUrl || '', text: form.distractorLabel || '', isCorrect: false }
             ]
         };
@@ -212,7 +214,9 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
             explanation: `沒錯！當先行詞是「人」的時候，我們使用 who 來引導關係子句。`
         };
         if (form.clozePrefix || form.clozeSuffix) newQuestion.contextCloze = { prefix: form.clozePrefix, suffix: form.clozeSuffix };
+    }
 
+    if (form.questionType === 'standard') {
         // 建立混合字磚陣列
         const finalChunks: any[] = [];
         const keptTexts = (form.keptTiles || []).map(t => t.replace(/[\[\]]/g, "").toLowerCase());
@@ -296,7 +300,7 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
     }
 
     if (form.questionType === 'contrast') {
-        newQuestion.contrastData = { chineseSentence: form.chineseSentence || '中文句子', chineseHighlight: form.chineseHighlight || '高亮部分', nounImage: form.imageUrl, modifierImage: form.modifierImageUrl || '', layout: form.puzzleLayout };
+        newQuestion.contrastData = { chineseSentence: form.chineseSentence || '中文句子', chineseHighlight: form.chineseHighlight || '高亮部分', nounImage: imageUrl as string, modifierImage: form.modifierImageUrl || '', layout: form.puzzleLayout };
     }
 
     if (form.questionType === 'chunk' || (form.chunkZhInput && form.questionType === 'standard')) {
@@ -304,7 +308,7 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
         const chunkText = chunkMatch ? chunkMatch[1] : form.relativeSentence;
         let quizOpts = form.chunkQuizInput.split(/[,，]/).map(s => s.trim()).filter(Boolean);
         if (quizOpts.length === 0) quizOpts = ['look for it', 'look at it'];
-        newQuestion.previewData = { targetImage: form.imageUrl, targetNoun: form.targetNoun, chunkText, chunkZh: form.chunkZhInput || '（請填寫中文意思）', quizOptions: [{ text: chunkText, isCorrect: true }, ...quizOpts.map(t => ({ text: t, isCorrect: false }))].sort(() => Math.random() - 0.5) };
+        newQuestion.previewData = { targetImage: imageUrl as string, targetNoun: form.targetNoun, chunkText, chunkZh: form.chunkZhInput || '（請填寫中文意思）', quizOptions: [{ text: chunkText, isCorrect: true }, ...quizOpts.map(t => ({ text: t, isCorrect: false }))].sort(() => Math.random() - 0.5) };
     }
 
     return { question: newQuestion, errors };

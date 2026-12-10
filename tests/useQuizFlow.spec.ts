@@ -40,6 +40,23 @@ vi.mock('../src/utils/useSound', () => ({
   }),
 }));
 
+describe('getEnabledStages reduce', () => {
+  let flow: ReturnType<typeof useQuizFlow>;
+  beforeEach(() => { flow = useQuizFlow(); });
+
+  it('reduce 題即使帶有 inputData 也只剩 micro（無聽力階段）', () => {
+    flow.questionBank.value = [{
+      id: 'r1', type: 'standard', mode: 'reduce', targetNoun: 'The girl',
+      antecedent: { noun: 'The girl', number: 'singular', person: 'person' },
+      inputData: { audioText: 'x', options: [{ image: '', text: '', isCorrect: true }] },
+      enabledStages: ['input', 'micro'],
+    } as any];
+    flow.currentIndex.value = 0;
+    expect(flow.currentQuestion.value.mode).toBe('reduce');
+    expect(flow.getEnabledStages.value).toEqual(['micro']);
+  });
+});
+
 describe('useQuizFlow handlePushQuestion', () => {
   let quizFlow: ReturnType<typeof useQuizFlow>;
 

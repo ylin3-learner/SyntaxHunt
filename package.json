@@ -14,7 +14,9 @@
     "test:e2e": "playwright test",
     "learn": "node .harness/scripts/learn-gotcha.mjs",
     "evolve": "node .harness/scripts/evolve-loop.mjs",
-    "commit": "node .harness/scripts/safe-commit.mjs"
+    "commit": "node .harness/scripts/safe-commit.mjs",
+    "validate-plan": "node .harness/scripts/validate-plan.mjs",
+    "verify": "node .harness/scripts/verify.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
