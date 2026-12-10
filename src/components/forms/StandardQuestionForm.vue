@@ -89,6 +89,9 @@ const moveDown = (idx: number) => {
 
 const isStageEnabled = (stage: TeachingStage) => props.form.enabledStages.includes(stage);
 
+// Reduce 模式不允許聽力（input）階段：模式為 reduce 時從選項中隱藏 input
+const stageOptions = computed(() => (props.form.questionMode === 'reduce' ? allStages.filter(s => s.value !== 'input') : allStages));
+
 const getStageLabel = (stage: TeachingStage) => {
     const found = allStages.find(s => s.value === stage);
     return found ? found.label : stage;
@@ -113,7 +116,7 @@ const getStageLabel = (stage: TeachingStage) => {
     <div class="form-group" v-if="form.questionType !== 'chunk'">
         <label>本題教學流程 (勾選並排序)</label>
         <div class="stage-checkboxes">
-            <label v-for="stage in allStages" :key="stage.value">
+            <label v-for="stage in stageOptions" :key="stage.value">
                 <input type="checkbox" :checked="isStageEnabled(stage.value)" @change="toggleStage(stage.value)" />
                 {{ stage.label }}
             </label>
@@ -159,18 +162,18 @@ const getStageLabel = (stage: TeachingStage) => {
     </template>
 
     <div class="form-group">
-        <label>{{ form.questionType === 'contrast' ? '名詞圖片 (拼圖右側)' : form.questionType === 'chunk' ? '片語情境圖片' : '正確角色圖片'
+        <label>{{ form.questionType === 'contrast' ? '名詞圖片 (拼圖右側)' : form.questionType === 'chunk' ? '片語情境圖片' : (form.questionType === 'standard' && form.questionMode === 'reduce' ? '正確角色圖片 (選填，Reduce 模式可無圖)' : '正確角色圖片 (選填)')
         }}</label>
         <div class="upload-area" :class="{ 'active-upload': activeUploadTarget === 'noun' }"
             @click="triggerUpload('noun')">
             <img v-if="form.imageUrl" :src="form.imageUrl" class="preview-img" />
-            <div v-else class="upload-placeholder"><span class="icon">📸</span><span>點擊上傳或貼上正確圖片</span></div>
+            <div v-else class="upload-placeholder"><span class="icon">📸</span><span>{{ (form.questionType === 'standard' && form.questionMode === 'reduce') ? '點擊上傳圖片（選填）' : '點擊上傳或貼上正確圖片（選填）' }}</span></div>
         </div>
     </div>
 
     <template v-if="form.questionType !== 'chunk'">
         <div class="form-group" v-if="form.questionType === 'standard'">
-            <label>干擾圖片 (選填，聽力測驗的錯誤選項圖)</label>
+            <label>干擾圖片 (選填)</label>
             <div class="upload-area" :class="{ 'active-upload': activeUploadTarget === 'distractor' }"
                 @click="triggerUpload('distractor')">
                 <img v-if="form.distractorImageUrl" :src="form.distractorImageUrl" class="preview-img" />

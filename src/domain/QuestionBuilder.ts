@@ -22,7 +22,7 @@ export interface FormPayload {
     targetNoun: string;
     antecedentNumber: 'singular' | 'plural';
     antecedentPerson: 'person' | 'thing';
-    imageUrl: string;
+    imageUrl?: string;
     tagsInput: string;
     speechRate: number;
     isTimedForm: boolean;
@@ -154,7 +154,8 @@ export const buildQuestion = (form: FormPayload): { question?: QuestionData; err
     // 2. 舊版題型驗證與組裝
     if (!form.targetNoun) errors.push('請填寫目標名詞！');
     if (form.questionType !== 'chunk' && !form.relativeSentence) errors.push('請填寫關係子句！');
-    if (!form.imageUrl || form.imageUrl.includes('dicebear.com')) errors.push('請務必上傳真實的「主要圖片」！');
+    // 👇 圖片改為選填：移除強制上傳檢查；只在「有提供但為假圖」時提示
+    if (form.imageUrl && form.imageUrl.includes('dicebear.com')) errors.push('偵測到佔位圖片，建議上傳真實圖片');
     if (form.questionMode === 'reduce' && !form.prepositionSentence) errors.push('請在漏斗中填寫簡化後的片語！');
 
     if (errors.length > 0) return { errors };

@@ -216,7 +216,7 @@ graph TD
 To prevent teachers from accidentally configuring a stage (like `pronunciation`) that lacks data and causes a blank screen, `useQuizFlow.ts` enforces a strict priority:
 
 1. **Grammar type**: Forced to `['micro']`.
-2. **Reduce mode**: Forced to `['input', 'micro']` (or just `['micro']` if no `inputData` exists).
+2. **Reduce mode**: Forced to `['micro']` only (Reduce questions have no audio/listening stage; they focus on tile deletion and ordering).
 3. **Teacher's `enabledStages`**: Dynamically filtered; if a stage lacks required data (e.g., `noticingData`), it is removed from the sequence.
 
 ```typescript
@@ -227,9 +227,9 @@ const getEnabledStages = computed<NonNullable<QuestionData['enabledStages']>>(()
   // 1. Grammar type: strictly micro only
   if (q.type === 'grammar') return ['micro'];
 
-  // 2. Reduce mode: strictly input -> micro (prevents jumping to empty pronunciation stage)
+  // 2. Reduce mode: strictly micro only (no input/listening stage)
   if (q.mode === 'reduce') {
-    return q.inputData ? ['input', 'micro'] : ['micro'];
+    return ['micro'];
   }
 
   // 3. Custom enabledStages (filtered by data availability)

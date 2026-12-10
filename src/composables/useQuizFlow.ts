@@ -123,9 +123,9 @@ export function useQuizFlow() {
       return ['preview'];
     }
 
-    // 3. 次高優先級：如果是 reduce 模式，強制只走 input -> micro (絕不允許 pronunciation)
+    // 3. 次高優先級：如果是 reduce 模式，強制只走 micro (不含 input/聽力，也排除 pronunciation)
     if (q.mode === 'reduce') {
-      return q.inputData ? ['input', 'micro'] : ['micro'];
+      return ['micro'];
     }
 
     // 3. 如果老師明確指定 enabledStages，且經過資料過濾

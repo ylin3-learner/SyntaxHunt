@@ -92,6 +92,8 @@ watch(currentStage, (newStage, oldStage) => {
   console.log('[DEBUG App] currentQuestion.mode:', currentQuestion.value?.mode);
 });
 
+const isReduceMode = computed(() => currentQuestion.value?.mode === 'reduce');
+
 const currentStageComponent = computed(() => {
   if (currentQuestion.value?.type === 'contrast') return StageContrast;
   if (currentQuestion.value?.type === 'chunk') return StagePreview;
@@ -110,8 +112,11 @@ const currentStageComponent = computed(() => {
 
 // ---- 生命週期 ----
 const handleGlobalInteraction = () => {
-  unlockAudioContext();
-  unlockTTS();
+  // Reduce 模式的重點是字磚刪減，不是聽力；不主動解鎖音訊，避免佔用 AudioContext。
+  if (!isReduceMode.value) {
+    unlockAudioContext();
+    unlockTTS();
+  }
   document.removeEventListener('pointerup', handleGlobalInteraction);
 };
 

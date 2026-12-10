@@ -211,7 +211,7 @@ graph TD
 為了防止老師不小心勾選了沒有資料的階段（如 `pronunciation`）而導致白畫面，`useQuizFlow.ts` 實施了嚴格的優先級：
 
 1. **Grammar 類型**：強制僅保留 `['micro']`。
-2. **Reduce 模式**：強制為 `['input', 'micro']`（若無 `inputData` 則僅保留 `['micro']`）。
+2. **Reduce 模式**：強制為 `['micro']` 僅（Reduce 題目無聽力階段，重點在於字磚刪除與排序）。
 3. **老師自訂的 `enabledStages`**：動態過濾，若該階段缺乏對應資料（如缺少 `noticingData`），則自動從陣列中移除。
 
 ```typescript

@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "learn": "node .harness/scripts/learn-gotcha.mjs",
-    "evolve": "node .harness/scripts/evolve-loop.mjs"
+    "evolve": "node .harness/scripts/evolve-loop.mjs",
+    "commit": "node .harness/scripts/safe-commit.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
