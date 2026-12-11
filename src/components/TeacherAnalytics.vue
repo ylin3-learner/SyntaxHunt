@@ -145,15 +145,18 @@ const collapseAllNodes = () => {
 
 const isNodeExpanded = (code: string) => expandedCodes.value.has(code);
 
-/** 匯出：全展開目前篩選範圍 → 量測 → 分頁 PDF + PNG 切片下載 */
+/** 匯出：強制全班總覽 + 全展開 → 量測 → 分頁 PDF + PNG 切片下載（不論目前篩選） */
 const handleExport = async () => {
     if (isExporting.value) return;
     const container = statsContainerRef.value;
     if (!container) return;
     isExporting.value = true;
     const previouslyExpanded = new Set(expandedCodes.value);
+    const previouslySeat = selectedSeat.value;
     const card = container.closest('.analytics-card') as HTMLElement | null;
     try {
+        selectedSeat.value = 'ALL';
+        await nextTick();
         expandAllNodes();
         container.classList.add('force-expand');
         card?.classList.add('force-expand');
@@ -162,9 +165,9 @@ const handleExport = async () => {
         await new Promise<void>((resolve) =>
             requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         );
-        const scope = selectedSeat.value === 'ALL' ? '全班' : `座號${selectedSeat.value}`;
+        const scope = '全班';
         const result = await exportAnalyticsSections(container, scope);
-        alert(`✅ 匯出完成：PDF ${result.pageCount} 頁、PNG 切片 ${result.sliceCount} 張（範圍：${scope}）`);
+        alert(`✅ 匯出完成：PDF ${result.pageCount} 頁、PNG 切片 ${result.sliceCount} 張（範圍：全班總覽，含全部學生展開明細）`);
     } catch (err) {
         console.error('[教師看板] 匯出失敗:', err);
         alert('匯出失敗，請稍後再試，或改用瀏覽器截圖功能。');
@@ -172,6 +175,7 @@ const handleExport = async () => {
         container.classList.remove('force-expand');
         card?.classList.remove('force-expand');
         expandedCodes.value = previouslyExpanded;
+        selectedSeat.value = previouslySeat;
         isExporting.value = false;
     }
 };
@@ -415,8 +419,8 @@ const errorTree = computed<ErrorNode[]>(() => {
                     <button class="btn-expand" @click="expandAllNodes" :disabled="isExporting || errorTree.length === 0">
                         ⤢ 全部展開
                     </button>
-                    <button class="btn-export" @click="handleExport" :disabled="isExporting || logs.length === 0">
-                        {{ isExporting ? '匯出中...' : '📄 匯出 PDF/PNG' }}
+                    <button class="btn-export" @click="handleExport" :disabled="isExporting || logs.length === 0" title="匯出全班總覽（全部學生展開明細）分頁 PDF 與切片 PNG">
+                        {{ isExporting ? '匯出中...' : '📄 匯出全班 PDF / PNG 切片' }}
                     </button>
                     <button class="btn-clear" @click="handleClearLogs" :disabled="isClearing || logs.length === 0">
                         {{ isClearing ? '清空中...' : '🗑️ 清空紀錄' }}
@@ -556,6 +560,11 @@ const errorTree = computed<ErrorNode[]>(() => {
     border-bottom: 2px solid #eee;
     padding-bottom: 16px;
     flex-shrink: 0;
+    /* Above-the-Fold：捲動容器內 sticky 常駐，任何捲動位置皆一眼可見、一鍵觸發 */
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: #fff;
 }
 
 .header h2 {
@@ -616,12 +625,13 @@ const errorTree = computed<ErrorNode[]>(() => {
     background: #e6f7ff;
     color: #155e87;
     border: 2px solid #1cb0f6;
-    padding: 6px 12px;
-    border-radius: 8px;
+    padding: 10px 18px;
+    border-radius: 10px;
     font-weight: bold;
-    font-size: 0.85rem;
+    font-size: 1rem;
     cursor: pointer;
     transition: all 0.2s;
+    white-space: nowrap;
 }
 
 .btn-expand:hover:not(:disabled) {
@@ -637,12 +647,14 @@ const errorTree = computed<ErrorNode[]>(() => {
     background: #1cb0f6;
     color: white;
     border: 2px solid #1899d6;
-    padding: 6px 12px;
-    border-radius: 8px;
+    padding: 10px 18px;
+    border-radius: 10px;
     font-weight: bold;
-    font-size: 0.85rem;
+    font-size: 1rem;
     cursor: pointer;
     transition: all 0.2s;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(28, 176, 246, 0.35);
 }
 
 .btn-export:hover:not(:disabled) {

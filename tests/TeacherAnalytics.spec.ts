@@ -204,7 +204,10 @@ describe('TeacherAnalytics realtime diagnosis updates', () => {
     const wrapper = mount(TeacherAnalytics, { props: { questionBank: [] } });
     await flushPromises();
 
-    const exportBtn = wrapper.findAll('button').find((b) => b.text().includes('匯出 PDF/PNG'));
+    // Above-the-Fold：匯出/展開入口位於固定標題列（header 內、下拉選單旁）
+    const header = wrapper.find('.header');
+    expect(header.exists()).toBe(true);
+    const exportBtn = header.findAll('button').find((b) => b.text().includes('匯出全班 PDF'));
     expect(exportBtn).toBeTruthy();
     await exportBtn?.trigger('click');
     await flushPromises();
@@ -214,6 +217,31 @@ describe('TeacherAnalytics realtime diagnosis updates', () => {
     expect(container).toBeInstanceOf(Element);
     expect(scope).toBe('全班');
     expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('匯出完成'));
+    alertSpy.mockRestore();
+    rafSpy.mockRestore();
+    wrapper.unmount();
+  });
+
+  it('forces full-class scope on export even when a seat filter is active', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    const wrapper = mount(TeacherAnalytics, { props: { questionBank: [] } });
+    await flushPromises();
+
+    // 先選了座號篩選（全班總覽下拉切到座號），匯出仍須含全班
+    wrapper.find('.seat-select').setValue('A01');
+    await flushPromises();
+
+    const exportBtn = wrapper.findAll('button').find((b) => b.text().includes('匯出全班 PDF'));
+    await exportBtn?.trigger('click');
+    await flushPromises();
+
+    expect(exportMock).toHaveBeenCalledTimes(1);
+    const [, scope] = exportMock.mock.calls[0] as unknown[];
+    expect(scope).toBe('全班');
     alertSpy.mockRestore();
     rafSpy.mockRestore();
     wrapper.unmount();
