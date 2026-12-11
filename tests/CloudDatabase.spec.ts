@@ -6,6 +6,7 @@ const supabaseMocks = vi.hoisted(() => ({
   from: vi.fn(),
   select: vi.fn(),
   order: vi.fn(),
+  range: vi.fn(),
   insert: vi.fn(),
   upsert: vi.fn(),
   delete: vi.fn(),
@@ -186,5 +187,62 @@ describe('CloudDatabase question order', () => {
         teacher_id: 'test-teacher-id',
       },
     }], { onConflict: 'id' });
+  });
+});
+
+describe('CloudDatabase.fetchLogs full pagination', () => {
+  beforeEach(() => {
+    supabaseMocks.getUser.mockResolvedValue({
+      data: { user: { id: 'test-teacher-id' } },
+      error: null,
+    });
+    supabaseMocks.range.mockReset();
+  });
+
+  const wireChain = (pages: unknown[][]) => {
+    let pageIndex = 0;
+    const chain: Record<string, unknown> = {
+      select: vi.fn(() => chain),
+      eq: vi.fn(() => chain),
+      order: vi.fn(() => chain),
+      range: vi.fn(() => Promise.resolve({ data: pages[pageIndex++] ?? [], error: null })),
+    };
+    supabaseMocks.from.mockReturnValue(chain);
+    return chain;
+  };
+
+  it('pulls every page until a short page arrives (no 1000-row truncation)', async () => {
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1 }));
+    const page2 = Array.from({ length: 1000 }, (_, i) => ({ id: 1001 + i }));
+    const page3 = Array.from({ length: 37 }, (_, i) => ({ id: 2001 + i }));
+    const chain = wireChain([page1, page2, page3]);
+
+    const logs = await CloudDatabase.fetchLogs();
+
+    expect(logs).toHaveLength(2037);
+    expect(logs[0]).toEqual({ id: 1 });
+    expect(logs[2036]).toEqual({ id: 2037 });
+    expect(chain.range).toHaveBeenCalledTimes(3);
+    expect(chain.range).toHaveBeenCalledWith(0, 999);
+    expect(chain.range).toHaveBeenCalledWith(2000, 2999);
+    expect(chain.eq).toHaveBeenCalledWith('teacher_id', 'test-teacher-id');
+  });
+
+  it('stops on an empty page when totals are an exact page multiple', async () => {
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1 }));
+    const chain = wireChain([page1, []]);
+
+    const logs = await CloudDatabase.fetchLogs();
+
+    expect(logs).toHaveLength(1000);
+    expect(chain.range).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns an empty array when the teacher is logged out', async () => {
+    supabaseMocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    const chain = wireChain([[]]);
+
+    await expect(CloudDatabase.fetchLogs()).resolves.toEqual([]);
+    expect(chain.range).not.toHaveBeenCalled();
   });
 });

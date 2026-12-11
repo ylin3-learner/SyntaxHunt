@@ -44,6 +44,17 @@ const chunkDistractorLogs = [
   },
 ];
 
+const exportMock = vi.hoisted(() => vi.fn(async () => ({
+  baseName: 'SyntaxHunt_全班分析_全班',
+  pageCount: 2,
+  sliceCount: 3,
+  sections: ['sst'],
+})));
+
+vi.mock('../src/infrastructure/analyticsCapture', () => ({
+  exportAnalyticsSections: exportMock,
+}));
+
 vi.mock('../src/services/CloudDatabase', () => ({
   CloudDatabase: {
     fetchLogs: vi.fn(async () => [localLog, languageToolLog, ...chunkDistractorLogs]),
@@ -145,6 +156,66 @@ describe('TeacherAnalytics realtime diagnosis updates', () => {
 
     const { CloudDatabase } = await import('../src/services/CloudDatabase');
     expect(CloudDatabase.fetchLogs).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
+  it('opens multiple error nodes at once and supports expand-all', async () => {
+    const wrapper = mount(TeacherAnalytics, { props: { questionBank: [] } });
+    await flushPromises();
+
+    // 新增第二個錯誤節點（M:VERB → 遺漏動詞），驗證多開不互斥
+    const receive = realtime.callback as (payload: {
+      eventType: string;
+      new: Record<string, unknown>;
+      old: Record<string, unknown>;
+    }) => void;
+    receive({
+      eventType: 'INSERT',
+      new: {
+        id: 21,
+        student_name: '匿名學生',
+        question_id: 'q-second',
+        error_code: 'M:VERB',
+        source: 'local',
+      },
+      old: {},
+    });
+    await flushPromises();
+
+    const expandAll = wrapper.findAll('button').find((b) => b.text().includes('全部展開'));
+    expect(expandAll).toBeTruthy();
+    await expandAll?.trigger('click');
+    await flushPromises();
+
+    // 兩個節點的處方卡同時可見（舊版單選展開只能開一個）
+    expect(wrapper.text()).toContain('遺漏動詞');
+    expect(wrapper.text()).toContain('動詞形式錯誤');
+    expect(wrapper.findAll('.prescription-card').length).toBeGreaterThanOrEqual(2);
+    wrapper.unmount();
+  });
+
+  it('exports via the capture layer with the full-class scope by default', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    // jsdom 無 requestAnimationFrame：同步 stub 使匯出 handler 的雙 rAF 立即完成
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    const wrapper = mount(TeacherAnalytics, { props: { questionBank: [] } });
+    await flushPromises();
+
+    const exportBtn = wrapper.findAll('button').find((b) => b.text().includes('匯出 PDF/PNG'));
+    expect(exportBtn).toBeTruthy();
+    await exportBtn?.trigger('click');
+    await flushPromises();
+
+    expect(exportMock).toHaveBeenCalledTimes(1);
+    const [container, scope] = exportMock.mock.calls[0] as unknown[];
+    expect(container).toBeInstanceOf(Element);
+    expect(scope).toBe('全班');
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('匯出完成'));
+    alertSpy.mockRestore();
+    rafSpy.mockRestore();
     wrapper.unmount();
   });
 });

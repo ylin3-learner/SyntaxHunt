@@ -326,20 +326,32 @@ export const CloudDatabase = {
     }
   },
 
-  // 讀取軌跡：只抓自己的
+  // 讀取軌跡：只抓自己的（全量分頁拉取，無截斷）
+  // PostgREST 預設回傳上限（常見 1000 筆）會靜默截斷未分頁查詢，
+  // 全班多人作答遲早撞上限，故以 .range() 逐頁拉到取完為止；
+  // 排序加 id 副鍵確保分頁邊界穩定（同 created_at 不重不漏）。
   async fetchLogs(): Promise<LearningLog[]> {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return []; // 老師未登入不給看
 
-      const { data, error } = await supabase
-        .from('learning_logs')
-        .select('*')
-        .eq('teacher_id', user.id) // 嚴格過濾
-        .order('created_at', { ascending: false });
+      const PAGE_SIZE = 1000;
+      const all: LearningLog[] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from('learning_logs')
+          .select('*')
+          .eq('teacher_id', user.id) // 嚴格過濾
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, from + PAGE_SIZE - 1);
 
-      if (error) throw error;
-      return data || [];
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        all.push(...(data as LearningLog[]));
+        if (data.length < PAGE_SIZE) break;
+      }
+      return all;
     } catch (e) {
       console.error('無法取得紀錄:', e);
       return [];

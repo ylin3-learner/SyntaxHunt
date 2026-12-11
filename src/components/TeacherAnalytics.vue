@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { CloudDatabase, type LearningLog } from '../services/CloudDatabase';
 import type { QuestionData, SSTCategory } from '../rules/types';
 import { supabase } from '../services/supabaseClient';
+import { exportAnalyticsSections } from '../infrastructure/analyticsCapture';
 
 const props = defineProps<{
     questionBank: QuestionData[];
@@ -13,8 +14,11 @@ const emit = defineEmits<{ (e: 'close'): void }>();
 const logs = ref<LearningLog[]>([]);
 const isLoading = ref(true);
 const isClearing = ref(false);
-const expandedCode = ref<string | null>(null);
+const isExporting = ref(false);
+/** 多開式展開：Set 支援同時展開多個錯誤節點（舊版單選一次只能開一個） */
+const expandedCodes = ref<Set<string>>(new Set());
 const selectedSeat = ref<string>('ALL');
+const statsContainerRef = ref<HTMLElement | null>(null);
 
 const filteredLogs = computed(() => {
     if (selectedSeat.value === 'ALL') return logs.value;
@@ -125,7 +129,51 @@ const handleClearLogs = async () => {
 };
 
 const toggleNode = (code: string) => {
-    expandedCode.value = expandedCode.value === code ? null : code;
+    const next = new Set(expandedCodes.value);
+    if (next.has(code)) next.delete(code);
+    else next.add(code);
+    expandedCodes.value = next;
+};
+
+const expandAllNodes = () => {
+    expandedCodes.value = new Set(errorTree.value.map(node => node.code));
+};
+
+const collapseAllNodes = () => {
+    expandedCodes.value = new Set();
+};
+
+const isNodeExpanded = (code: string) => expandedCodes.value.has(code);
+
+/** 匯出：全展開目前篩選範圍 → 量測 → 分頁 PDF + PNG 切片下載 */
+const handleExport = async () => {
+    if (isExporting.value) return;
+    const container = statsContainerRef.value;
+    if (!container) return;
+    isExporting.value = true;
+    const previouslyExpanded = new Set(expandedCodes.value);
+    const card = container.closest('.analytics-card') as HTMLElement | null;
+    try {
+        expandAllNodes();
+        container.classList.add('force-expand');
+        card?.classList.add('force-expand');
+        await nextTick();
+        // 等待展開動畫/布局穩定後再量測（雙 rAF 確保 Transition 完成）
+        await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        const scope = selectedSeat.value === 'ALL' ? '全班' : `座號${selectedSeat.value}`;
+        const result = await exportAnalyticsSections(container, scope);
+        alert(`✅ 匯出完成：PDF ${result.pageCount} 頁、PNG 切片 ${result.sliceCount} 張（範圍：${scope}）`);
+    } catch (err) {
+        console.error('[教師看板] 匯出失敗:', err);
+        alert('匯出失敗，請稍後再試，或改用瀏覽器截圖功能。');
+    } finally {
+        container.classList.remove('force-expand');
+        card?.classList.remove('force-expand');
+        expandedCodes.value = previouslyExpanded;
+        isExporting.value = false;
+    }
 };
 
 const adviceDictionary: Record<string, string> = {
@@ -247,7 +295,7 @@ const sstPieStyle = computed(() => {
 
 const languageToolStats = computed(() => {
     const grouped = new Map<string, { category: string; ruleId: string; count: number }>();
-    logs.value.filter(log => log.source === 'languagetool').forEach(log => {
+    filteredLogs.value.filter(log => log.source === 'languagetool').forEach(log => {
         const category = log.category || '未分類';
         const ruleId = log.rule_id || log.error_code;
         const key = `${category}\u0000${ruleId}`;
@@ -260,7 +308,7 @@ const languageToolStats = computed(() => {
 
 const chunkDistractorStats = computed(() => {
     const grouped = new Map<string, { questionId: string; questionText: string; option: string; count: number }>();
-    logs.value.filter(log => log.error_code === 'CHUNK_DISTRACTOR').forEach(log => {
+    filteredLogs.value.filter(log => log.error_code === 'CHUNK_DISTRACTOR').forEach(log => {
         const option = log.rule_id || '未記錄選項';
         const key = `${log.question_id}\u0000${option}`;
         const item = grouped.get(key);
@@ -364,6 +412,12 @@ const errorTree = computed<ErrorNode[]>(() => {
                     <option v-for="code in uniqueSeatCodes" :key="code" :value="code">{{ code }}</option>
                 </select>
                 <div class="header-actions">
+                    <button class="btn-expand" @click="expandAllNodes" :disabled="isExporting || errorTree.length === 0">
+                        ⤢ 全部展開
+                    </button>
+                    <button class="btn-export" @click="handleExport" :disabled="isExporting || logs.length === 0">
+                        {{ isExporting ? '匯出中...' : '📄 匯出 PDF/PNG' }}
+                    </button>
                     <button class="btn-clear" @click="handleClearLogs" :disabled="isClearing || logs.length === 0">
                         {{ isClearing ? '清空中...' : '🗑️ 清空紀錄' }}
                     </button>
@@ -377,10 +431,10 @@ const errorTree = computed<ErrorNode[]>(() => {
                 目前尚無數據。請讓學生開始遊玩以收集軌跡。
             </div>
 
-            <div v-else class="stats-container">
+            <div v-else class="stats-container" ref="statsContainerRef">
                 <p class="subtitle">總計收集 {{ logs.length }} 筆學習紀錄（點擊展開錯誤題目）</p>
 
-                <section class="sst-chart" aria-label="本地規則引擎錯誤比例">
+                <section class="sst-chart" data-export-section="sst" aria-label="本地規則引擎錯誤比例">
                     <h3>SST 四類錯誤策略</h3>
                     <div class="sst-pie-layout">
                         <div class="sst-pie" :style="sstPieStyle" role="img" aria-label="四類錯誤比例圓餅圖">
@@ -396,7 +450,7 @@ const errorTree = computed<ErrorNode[]>(() => {
                     </div>
                 </section>
 
-                <section class="language-tool-chart" aria-label="LanguageTool 原生錯誤統計">
+                <section class="language-tool-chart" data-export-section="language-tool" aria-label="LanguageTool 原生錯誤統計">
                     <h3>LanguageTool 原生分類與規則</h3>
                     <p v-if="languageToolStats.length === 0" class="language-tool-empty">
                         尚無 LanguageTool 診斷紀錄。
@@ -411,7 +465,7 @@ const errorTree = computed<ErrorNode[]>(() => {
                     </div>
                 </section>
 
-                <section class="phrase-distractor-chart" aria-label="片語題錯誤選項統計">
+                <section class="phrase-distractor-chart" data-export-section="chunk-distractor" aria-label="片語題錯誤選項統計">
                     <h3>片語題錯誤選項</h3>
                     <p v-if="chunkDistractorStats.length === 0" class="language-tool-empty">
                         尚無片語題錯誤選項紀錄。
@@ -426,16 +480,16 @@ const errorTree = computed<ErrorNode[]>(() => {
                     </div>
                 </section>
 
-                <div class="mindmap">
+                <div class="mindmap" data-export-section="mindmap">
                     <div class="mindmap-root">
                         <div class="root-node">🧠 全班學習痛點</div>
                         <div class="root-line"></div>
                     </div>
 
                     <div class="mindmap-branches">
-                        <!-- Layer 1: 錯誤類型 -->
-                        <div v-for="node in errorTree" :key="node.code" class="branch-wrapper">
-                            <div class="branch-node" :class="{ 'expanded': expandedCode === node.code }"
+                        <!-- Layer 1: 錯誤類型（每個錯誤節點含其展開處方卡為一個匯出區塊） -->
+                        <div v-for="node in errorTree" :key="node.code" class="branch-wrapper" :data-export-section="`error-${node.code}`">
+                            <div class="branch-node" :class="{ 'expanded': isNodeExpanded(node.code) }"
                                 @click="toggleNode(node.code)">
                                 <span class="node-name">{{ node.name }}</span>
                                 <span class="node-count">{{ node.totalCount }} 次</span>
@@ -443,7 +497,7 @@ const errorTree = computed<ErrorNode[]>(() => {
 
                             <!-- Layer 2: 具體題目 -->
                             <Transition name="slide">
-                                <div v-if="expandedCode === node.code" class="prescription-card">
+                                <div v-if="isNodeExpanded(node.code)" class="prescription-card">
                                     <div class="prescription-header">💡 教學處方</div>
                                     <p class="advice-text">{{ node.advice }}</p>
 
@@ -556,6 +610,60 @@ const errorTree = computed<ErrorNode[]>(() => {
     font-size: 1.5rem;
     cursor: pointer;
     color: #999;
+}
+
+.btn-expand {
+    background: #e6f7ff;
+    color: #155e87;
+    border: 2px solid #1cb0f6;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-weight: bold;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-expand:hover:not(:disabled) {
+    background: #cdeeff;
+}
+
+.btn-expand:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.btn-export {
+    background: #1cb0f6;
+    color: white;
+    border: 2px solid #1899d6;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-weight: bold;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-export:hover:not(:disabled) {
+    background: #1899d6;
+}
+
+.btn-export:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* 匯出強制展開：解除捲動容器與卡片高度限制（沿用 SummaryReport 既有慣例） */
+.force-expand,
+.force-expand * {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+.analytics-card.force-expand {
+    max-height: none !important;
 }
 
 .btn-close:hover {
