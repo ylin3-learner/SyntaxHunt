@@ -420,7 +420,7 @@ const errorTree = computed<ErrorNode[]>(() => {
                         ⤢ 全部展開
                     </button>
                     <button class="btn-export" @click="handleExport" :disabled="isExporting || logs.length === 0" title="匯出全班總覽（全部學生展開明細）分頁 PDF 與切片 PNG">
-                        {{ isExporting ? '匯出中...' : '📄 匯出全班 PDF / PNG 切片' }}
+                        {{ isExporting ? '匯出中...' : '📄 匯出 PDF/PNG' }}
                     </button>
                     <button class="btn-clear" @click="handleClearLogs" :disabled="isClearing || logs.length === 0">
                         {{ isClearing ? '清空中...' : '🗑️ 清空紀錄' }}
@@ -556,6 +556,9 @@ const errorTree = computed<ErrorNode[]>(() => {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    /* 無條件可見：寬度不足時換行而非把按鈕擠出視口（原單行 flex 溢出裁切） */
+    flex-wrap: wrap;
+    row-gap: 10px;
     margin-bottom: 20px;
     border-bottom: 2px solid #eee;
     padding-bottom: 16px;
@@ -565,6 +568,8 @@ const errorTree = computed<ErrorNode[]>(() => {
     top: 0;
     z-index: 20;
     background: #fff;
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .header h2 {
@@ -576,7 +581,9 @@ const errorTree = computed<ErrorNode[]>(() => {
 .header-actions {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
 }
 
 .seat-select {
@@ -625,13 +632,14 @@ const errorTree = computed<ErrorNode[]>(() => {
     background: #e6f7ff;
     color: #155e87;
     border: 2px solid #1cb0f6;
-    padding: 10px 18px;
+    padding: 8px 14px;
     border-radius: 10px;
     font-weight: bold;
-    font-size: 1rem;
+    font-size: 0.95rem;
     cursor: pointer;
     transition: all 0.2s;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .btn-expand:hover:not(:disabled) {
@@ -647,13 +655,14 @@ const errorTree = computed<ErrorNode[]>(() => {
     background: #1cb0f6;
     color: white;
     border: 2px solid #1899d6;
-    padding: 10px 18px;
+    padding: 8px 14px;
     border-radius: 10px;
     font-weight: bold;
-    font-size: 1rem;
+    font-size: 0.95rem;
     cursor: pointer;
     transition: all 0.2s;
     white-space: nowrap;
+    flex-shrink: 0;
     box-shadow: 0 2px 8px rgba(28, 176, 246, 0.35);
 }
 

@@ -207,7 +207,7 @@ describe('TeacherAnalytics realtime diagnosis updates', () => {
     // Above-the-Fold：匯出/展開入口位於固定標題列（header 內、下拉選單旁）
     const header = wrapper.find('.header');
     expect(header.exists()).toBe(true);
-    const exportBtn = header.findAll('button').find((b) => b.text().includes('匯出全班 PDF'));
+    const exportBtn = header.findAll('button').find((b) => b.text().includes('匯出 PDF/PNG'));
     expect(exportBtn).toBeTruthy();
     await exportBtn?.trigger('click');
     await flushPromises();
@@ -235,7 +235,7 @@ describe('TeacherAnalytics realtime diagnosis updates', () => {
     wrapper.find('.seat-select').setValue('A01');
     await flushPromises();
 
-    const exportBtn = wrapper.findAll('button').find((b) => b.text().includes('匯出全班 PDF'));
+    const exportBtn = wrapper.findAll('button').find((b) => b.text().includes('匯出 PDF/PNG'));
     await exportBtn?.trigger('click');
     await flushPromises();
 
@@ -244,6 +244,53 @@ describe('TeacherAnalytics realtime diagnosis updates', () => {
     expect(scope).toBe('全班');
     alertSpy.mockRestore();
     rafSpy.mockRestore();
+    wrapper.unmount();
+  });
+
+  // TX-UI-BUG：無 mock 預設資料的初始瞬間（isLoading=true、logs 為空），
+  // 「全部展開」與「匯出 PDF/PNG」仍須存在於標題列且未被 v-if/v-show 隱藏，
+  // 僅在無資料時 disabled——杜絕單元測試 mock 掩蓋的真實渲染盲區。
+  it('shows expand-all and export buttons in the header before any data loads', async () => {
+    const { CloudDatabase } = await import('../src/services/CloudDatabase');
+    (CloudDatabase.fetchLogs as ReturnType<typeof vi.fn>).mockImplementation(
+      () => new Promise(() => {}),
+    );
+
+    const wrapper = mount(TeacherAnalytics, { props: { questionBank: [] } });
+    // 不 flushPromises：停在 onMounted 初始狀態（loading 中、logs 空）
+    const header = wrapper.find('.header');
+    expect(header.exists()).toBe(true);
+
+    const expandBtn = header.find('.btn-expand');
+    const exportBtn = header.find('.btn-export');
+    expect(expandBtn.exists()).toBe(true);
+    expect(exportBtn.exists()).toBe(true);
+    expect(expandBtn.text()).toContain('全部展開');
+    expect(exportBtn.text()).toContain('匯出 PDF/PNG');
+    // 無資料時僅 disabled，不得隱藏
+    expect(expandBtn.isVisible()).toBe(true);
+    expect(exportBtn.isVisible()).toBe(true);
+    expect((exportBtn.element as HTMLButtonElement).disabled).toBe(true);
+    wrapper.unmount();
+  });
+
+  // TX-UI-BUG：資料載入完畢但為空集合時，按鈕仍在標題列可見（只是 disabled）
+  it('keeps expand-all and export buttons visible when the log set is empty', async () => {
+    const { CloudDatabase } = await import('../src/services/CloudDatabase');
+    (CloudDatabase.fetchLogs as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+
+    const wrapper = mount(TeacherAnalytics, { props: { questionBank: [] } });
+    await flushPromises();
+
+    const header = wrapper.find('.header');
+    const expandBtn = header.find('.btn-expand');
+    const exportBtn = header.find('.btn-export');
+    expect(expandBtn.exists()).toBe(true);
+    expect(exportBtn.exists()).toBe(true);
+    expect(expandBtn.isVisible()).toBe(true);
+    expect(exportBtn.isVisible()).toBe(true);
+    expect((expandBtn.element as HTMLButtonElement).disabled).toBe(true);
+    expect((exportBtn.element as HTMLButtonElement).disabled).toBe(true);
     wrapper.unmount();
   });
 });
