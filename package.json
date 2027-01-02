@@ -2,21 +2,13 @@
   "name": "anime-character-hunter-lite",
   "version": "1.0.0",
   "type": "module",
-  "imports": {
-    "#core/*": "./core/*"
-  },
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node scripts/run-vitest.mjs run",
     "test:watch": "node scripts/run-vitest.mjs",
-    "test:e2e": "playwright test",
-    "learn": "node .harness/scripts/learn-gotcha.mjs",
-    "evolve": "node .harness/scripts/evolve-loop.mjs",
-    "commit": "node .harness/scripts/safe-commit.mjs",
-    "validate-plan": "node .harness/scripts/validate-plan.mjs",
-    "verify": "node .harness/scripts/verify.mjs"
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
