@@ -344,6 +344,14 @@ export const CloudDatabase = {
       void eventBatchQueue.flush();
     };
     window.addEventListener('online', handleOnline);
+
+    // 視窗重新可見時刷新，確保切回標籤頁後未寫入的軌跡不遺失
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        void eventBatchQueue.flush();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
   },
 
   // 讀取軌跡：只抓自己的（全量分頁拉取，無截斷）

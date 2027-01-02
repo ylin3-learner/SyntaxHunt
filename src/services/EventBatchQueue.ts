@@ -3,7 +3,7 @@
 // 職責：
 // 1. 累積 logEvent 的學習軌跡條目，避免每條都發出單一 Supabase insert（單次寫入瓶頸）。
 // 2. 達到 size 閾值或計時器到期時，以陣列單次 batch insert 寫入雲端（符合 Cost & Quota Gate）。
-// 3. 將佇列持久化到 sessionStorage，於頁面卸載（beforeunload）或網路恢復（online）時刷新。
+// 3. 將佇列持久化到 sessionStorage，於頁面卸載（beforeunload）、標籤頁重新可見（visibilitychange）或網路恢復（online）時刷新。
 // 4. 所有時間與隨機數皆透過參數注入（now / random），確保領域邏輯可測試且決定性。
 
 import type { LearningLog } from './CloudDatabase';
@@ -18,7 +18,7 @@ export interface EventBatchQueueEntry {
 export interface EventBatchQueueOptions {
   /** 批次寫入的條目數量閾值，達到即自動 flush（預設 10） */
   batchSize?: number;
-  /** 自動 flush 的間隔（毫秒，預設 30_000） */
+  /** 自動 flush 的間隔（毫秒，預設 3_000） */
   flushIntervalMs?: number;
   /** 佇列持久化的 sessionStorage 鍵名（預設 'event_batch_queue'） */
   storageKey?: string;
@@ -48,7 +48,7 @@ export class EventBatchQueue {
 
   constructor(options: EventBatchQueueOptions = {}) {
     this.batchSize = options.batchSize ?? 10;
-    this.flushIntervalMs = options.flushIntervalMs ?? 30_000;
+    this.flushIntervalMs = options.flushIntervalMs ?? 3_000;
     this.storageKey = options.storageKey ?? 'event_batch_queue';
     this.now = options.now ?? (() => new Date());
     this.random = options.random ?? Math.random;

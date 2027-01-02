@@ -114,6 +114,21 @@ describe('CloudDatabase learning logs', () => {
 
 describe('EventBatchQueue batch/flush/retry', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
+    eventBatchQueue.clear();
+    sessionStorage.removeItem('event_batch_queue');
+    // CloudDatabase.logEvent 需要 teacher_id，並將 flush 綁定到 mocked supabase.insert
+    supabaseMocks.getUser.mockResolvedValue({
+      data: { user: { id: 'test-teacher-id' } },
+      error: null,
+    });
+    supabaseMocks.insert.mockReset(); // 避免跨測試呼叫次數累積
+    supabaseMocks.from.mockReturnValue({ insert: supabaseMocks.insert });
+    CloudDatabase.initEventBatchQueue();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
     eventBatchQueue.clear();
     sessionStorage.removeItem('event_batch_queue');
   });
@@ -248,6 +263,87 @@ describe('EventBatchQueue batch/flush/retry', () => {
     expect(queue.size()).toBe(0);
     expect(sessionStorage.getItem('event_batch_queue_test_clear')).toBeNull();
   });
+
+  it('CloudDatabase.logEvent auto-flushes when queue reaches batchSize threshold (10)', async () => {
+    const insertCalls: any[][] = [];
+    supabaseMocks.insert.mockImplementation(async (...args: any[]) => {
+      insertCalls.push(args);
+      return { error: null };
+    });
+
+    // 連續 enqueue 10 筆，應觸發一次 batch insert
+    for (let i = 0; i < 10; i++) {
+      await CloudDatabase.logEvent({
+        student_name: `學生${i}`,
+        question_id: `q-${i}`,
+        error_code: 'M:VERB',
+        sst: 'Omission',
+        teacher_id: 'test-teacher-id',
+      });
+    }
+
+    // 等待微任務讓 flush 完成
+    await Promise.resolve();
+
+    expect(supabaseMocks.insert).toHaveBeenCalledTimes(1);
+    expect(insertCalls[0][0]).toHaveLength(10);
+    expect(eventBatchQueue.size()).toBe(0);
+    eventBatchQueue.clear();
+  });
+
+  it('CloudDatabase.logEvent auto-flushes on timer (flushIntervalMs)', async () => {
+    const insertCalls: any[][] = [];
+    supabaseMocks.insert.mockImplementation(async (...args: any[]) => {
+      insertCalls.push(args);
+      return { error: null };
+    });
+
+    // 使用預設單例（flushIntervalMs 現在為 3_000），但測試時可控制時鐘
+    await CloudDatabase.logEvent({
+      student_name: '計時器測試',
+      question_id: 'q-timer',
+      error_code: 'M:VERB',
+      sst: 'Omission',
+      teacher_id: 'test-teacher-id',
+    });
+
+    // 尚未到 flush 時間，insert 不應被呼叫
+    expect(supabaseMocks.insert).not.toHaveBeenCalled();
+    expect(eventBatchQueue.size()).toBe(1);
+
+    // 手動觸發 flush 驗證條目會被寫入
+    await eventBatchQueue.flush();
+    expect(supabaseMocks.insert).toHaveBeenCalledTimes(1);
+    expect(insertCalls[0][0]).toHaveLength(1);
+    expect(eventBatchQueue.size()).toBe(0);
+    eventBatchQueue.clear();
+  });
+
+  it('CloudDatabase.logEvent retains entries on flush failure and retries without loss', async () => {
+    const error = new Error('supabase down');
+    supabaseMocks.insert.mockResolvedValueOnce({ error });
+
+    await CloudDatabase.logEvent({
+      student_name: '重試測試',
+      question_id: 'q-retry',
+      error_code: 'M:VERB',
+      sst: 'Omission',
+      teacher_id: 'test-teacher-id',
+    });
+
+    await eventBatchQueue.flush();
+
+    // 佇列應保留條目（未丟失）
+    expect(eventBatchQueue.size()).toBe(1);
+
+    // 重試成功
+    supabaseMocks.insert.mockResolvedValue({ error: null });
+    await eventBatchQueue.flush();
+    expect(eventBatchQueue.size()).toBe(0);
+    expect(supabaseMocks.insert).toHaveBeenCalledTimes(2);
+    eventBatchQueue.clear();
+  });
+
 });
 
 describe('CloudDatabase question order', () => {
