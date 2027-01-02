@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudDatabase } from '../src/services/CloudDatabase';
+import { eventBatchQueue } from '../src/services/EventBatchQueue';
+import type { EventBatchQueueEntry } from '../src/services/EventBatchQueue';
+import type { LearningLog } from '../src/services/CloudDatabase';
+import { EventBatchQueue } from '../src/services/EventBatchQueue';
 import type { QuestionData } from '../src/rules/types';
 
 const supabaseMocks = vi.hoisted(() => ({
@@ -66,9 +70,25 @@ describe('CloudDatabase learning logs', () => {
     });
     supabaseMocks.from.mockReset().mockReturnValue({ insert: supabaseMocks.insert });
     supabaseMocks.insert.mockReset();
+    // 清空批次佇列，避免跨測試殘留
+    eventBatchQueue.clear();
+    // 綁定 Supabase 陣列 insert 為批次 flush 函式，供 flush 失敗重試測試使用
+    CloudDatabase.initEventBatchQueue();
   });
 
-  it('logs Supabase error details when a learning log insert fails', async () => {
+  it('enqueues a batch entry instead of calling supabase.insert directly', async () => {
+    await CloudDatabase.logEvent({
+      student_name: '匿名學生',
+      question_id: 'q-test',
+      error_code: 'M:VERB',
+      sst: 'Omission',
+    });
+
+    expect(supabaseMocks.insert).not.toHaveBeenCalled();
+    expect(eventBatchQueue.size()).toBeGreaterThan(0);
+  });
+
+  it('flushes failed batch entries and logs the Supabase error', async () => {
     const error = {
       code: 'PGRST204',
       message: "Could not find the 'sst' column of 'learning_logs' in the schema cache",
@@ -85,8 +105,148 @@ describe('CloudDatabase learning logs', () => {
       sst: 'Omission',
     });
 
-    expect(consoleError).toHaveBeenCalledWith('寫入紀錄失敗:', error);
+    await eventBatchQueue.flush();
+
+    expect(consoleError).toHaveBeenCalledWith('[EventBatchQueue] 批次寫入失敗，條目已保留:', error);
     consoleError.mockRestore();
+  });
+});
+
+describe('EventBatchQueue batch/flush/retry', () => {
+  beforeEach(() => {
+    eventBatchQueue.clear();
+    sessionStorage.removeItem('event_batch_queue');
+  });
+
+  it('enqueue accumulates entries and persists to sessionStorage', () => {
+    const queue = new EventBatchQueue({
+      batchSize: 10,
+      flushIntervalMs: 999_999,
+      storageKey: 'event_batch_queue_test_accum',
+      now: () => new Date('2027-01-02T00:00:00Z'),
+    });
+    queue.setFlush(async () => {});
+    queue.enqueue({ student_name: 'A', question_id: 'q1', error_code: 'E1', sst: 'Omission', teacher_id: 't1' });
+    queue.enqueue({ student_name: 'B', question_id: 'q2', error_code: 'E2', sst: 'Omission', teacher_id: 't1' });
+
+    expect(queue.size()).toBe(2);
+    const raw = sessionStorage.getItem('event_batch_queue_test_accum');
+    expect(raw).toBeTruthy();
+    const payload = JSON.parse(raw as string);
+    expect(payload.queue).toHaveLength(2);
+    queue.clear();
+  });
+
+  it('flush sends a single batch array insert of all queued rows', async () => {
+    const queue = new EventBatchQueue({
+      batchSize: 10,
+      flushIntervalMs: 999_999,
+      storageKey: 'event_batch_queue_test_flush',
+      now: () => new Date('2027-01-02T00:00:00Z'),
+    });
+    const rows: LearningLog[] = [
+      { student_name: 'A', question_id: 'q1', error_code: 'E1', sst: 'Omission', teacher_id: 't1' },
+      { student_name: 'B', question_id: 'q2', error_code: 'E2', sst: 'Omission', teacher_id: 't1' },
+    ];
+    queue.enqueue(rows[0]);
+    queue.enqueue(rows[1]);
+
+    let captured: any[] | null = null;
+    queue.setFlush(async (batch: EventBatchQueueEntry[]) => {
+      captured = batch.map((entry: EventBatchQueueEntry) => entry.log);
+    });
+    await queue.flush();
+
+    expect(captured).toHaveLength(2);
+    expect(captured).toEqual(rows);
+    expect(queue.size()).toBe(0);
+    queue.clear();
+  });
+
+  it('auto-flushes when size reaches batchSize threshold', async () => {
+    let flushCount = 0;
+    const queue = new EventBatchQueue({
+      batchSize: 3,
+      flushIntervalMs: 999_999,
+      storageKey: 'event_batch_queue_test_autothresh',
+      now: () => new Date('2027-01-02T00:00:00Z'),
+    });
+    queue.setFlush(async () => {
+      flushCount += 1;
+    });
+
+    queue.enqueue({ student_name: 'A', question_id: 'q1', error_code: 'E1', sst: 'Omission', teacher_id: 't1' });
+    expect(flushCount).toBe(0);
+    expect(queue.size()).toBe(1);
+
+    queue.enqueue({ student_name: 'B', question_id: 'q2', error_code: 'E2', sst: 'Omission', teacher_id: 't1' });
+    expect(flushCount).toBe(0);
+    expect(queue.size()).toBe(2);
+
+    queue.enqueue({ student_name: 'C', question_id: 'q3', error_code: 'E3', sst: 'Omission', teacher_id: 't1' });
+    expect(flushCount).toBe(1);
+    expect(queue.size()).toBe(0);
+    queue.clear();
+  });
+
+  it('retains failed entries for retry after a flush failure', async () => {
+    const error = new Error('supabase down');
+    const queue = new EventBatchQueue({
+      batchSize: 10,
+      flushIntervalMs: 999_999,
+      storageKey: 'event_batch_queue_test_retry',
+      now: () => new Date('2027-01-02T00:00:00Z'),
+    });
+    const log: LearningLog = { student_name: 'A', question_id: 'q1', error_code: 'E1', sst: 'Omission', teacher_id: 't1' };
+    queue.enqueue(log);
+
+    queue.setFlush(async () => {
+      throw error;
+    });
+    await queue.flush();
+
+    // 佇列應保留條目以供下次重試
+    expect(queue.size()).toBe(1);
+    queue.clear();
+  });
+
+  it('load restores the queue from sessionStorage', () => {
+    const queue = new EventBatchQueue({
+      batchSize: 10,
+      flushIntervalMs: 999_999,
+      storageKey: 'event_batch_queue_test_load',
+      now: () => new Date('2027-01-02T00:00:00Z'),
+    });
+    const log: LearningLog = { student_name: 'A', question_id: 'q1', error_code: 'E1', sst: 'Omission', teacher_id: 't1' };
+    queue.enqueue(log);
+    expect(queue.size()).toBe(1);
+
+    // 新佇列實例從同一個 sessionStorage 鍵還原
+    const queue2 = new EventBatchQueue({
+      batchSize: 10,
+      flushIntervalMs: 999_999,
+      storageKey: 'event_batch_queue_test_load',
+      now: () => new Date('2027-01-02T00:00:00Z'),
+    });
+    const restored = queue2.load();
+    expect(restored).toBe(1);
+    expect(queue2.size()).toBe(1);
+    queue2.clear();
+  });
+
+  it('size and clear reset the queue and sessionStorage', () => {
+    const queue = new EventBatchQueue({
+      batchSize: 10,
+      flushIntervalMs: 999_999,
+      storageKey: 'event_batch_queue_test_clear',
+      now: () => new Date('2027-01-02T00:00:00Z'),
+    });
+    queue.enqueue({ student_name: 'A', question_id: 'q1', error_code: 'E1', sst: 'Omission', teacher_id: 't1' });
+    expect(queue.size()).toBe(1);
+
+    queue.clear();
+    expect(queue.size()).toBe(0);
+    expect(sessionStorage.getItem('event_batch_queue_test_clear')).toBeNull();
   });
 });
 

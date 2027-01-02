@@ -1,4 +1,5 @@
 ﻿import { supabase } from './supabaseClient';
+import { eventBatchQueue } from './EventBatchQueue';
 import type {
   DiagnosticSignal,
   LanguageToolDiagnosticData,
@@ -289,7 +290,7 @@ export const CloudDatabase = {
     return this.saveQuestionsBatch(questions);
   },
 
-  // 寫入學習軌跡
+  // 寫入學習軌跡（改為佇列批次寫入，避免單次 insert 瓶頸）
   async logEvent(log: LearningLog): Promise<void> {
     try {
       // 1. 優先從 sessionStorage 拿 (學生端)
@@ -307,23 +308,42 @@ export const CloudDatabase = {
         return;
       }
 
-      // 4. 把 teacher_id 補進資料中
+      // 4. 把 teacher_id 補進資料後進入批次佇列
       const logWithTeacher = { ...log, teacher_id: teacherId };
 
-      console.log('🚀 準備寫入軌跡:', logWithTeacher);
-      const { error } = await supabase.from('learning_logs').insert([logWithTeacher]);
-
-      if (error) {
-        console.error('寫入紀錄失敗:', error);
-        return;
-      }
-      console.info('[作答紀錄] 寫入成功:', {
-        questionId: log.question_id,
-        errorCode: log.error_code,
-      });
+      console.log('🚀 準備寫入軌跡（佇列）:', logWithTeacher);
+      eventBatchQueue.enqueue(logWithTeacher);
     } catch (e) {
       console.error('連線錯誤:', e);
     }
+  },
+
+  // 將批次佇列的 flush 函式綁定到 Supabase 陣列 insert（單次寫入多筆）
+  // 由應用程式入口（main.ts / App.vue 初始化）在首次 logEvent 前呼叫一次。
+  initEventBatchQueue(): void {
+    eventBatchQueue.setFlush(async (batch) => {
+      const rows = batch.map((entry) => entry.log);
+      const { error } = await supabase
+        .from('learning_logs')
+        .insert(rows);
+
+      if (error) throw error;
+      console.info(
+        `[作答紀錄] 批次寫入成功，筆數：${rows.length}`,
+      );
+    });
+
+    // 頁面卸載時立即刷新，避免未寫入的軌跡遺失
+    const handleBeforeUnload = () => {
+      void eventBatchQueue.flush();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload, { once: true });
+
+    // 網路恢復時重試，將佇列中殘留的條目重新寫入
+    const handleOnline = () => {
+      void eventBatchQueue.flush();
+    };
+    window.addEventListener('online', handleOnline);
   },
 
   // 讀取軌跡：只抓自己的（全量分頁拉取，無截斷）
